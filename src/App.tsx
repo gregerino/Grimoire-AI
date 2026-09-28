@@ -6,11 +6,13 @@ import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { LoginPage } from '@/pages/LoginPage'
 import { LandingPage } from '@/pages/LandingPage'
+import { CookieBanner } from '@/components/layout/CookieBanner'
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then(m => ({ default: m.DashboardPage })))
 const CampaignPage = lazy(() => import('@/pages/CampaignPage').then(m => ({ default: m.CampaignPage })))
 const PlayPage = lazy(() => import('@/pages/PlayPage').then(m => ({ default: m.PlayPage })))
 const RulebooksPage = lazy(() => import('@/pages/RulebooksPage').then(m => ({ default: m.RulebooksPage })))
+const PrivacyPage = lazy(() => import('@/pages/PrivacyPage').then(m => ({ default: m.PrivacyPage })))
 const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })))
 
 function PageLoader() {
@@ -49,6 +51,7 @@ export default function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
             <Route
               element={
                 <ProtectedRoute>
@@ -64,6 +67,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        <CookieBanner />
       </BrowserRouter>
     </Sentry.ErrorBoundary>
   )

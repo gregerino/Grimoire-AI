@@ -1,5 +1,5 @@
 import { Outlet, Link } from 'react-router-dom'
-import { LogOut, BookOpen } from 'lucide-react'
+import { LogOut, BookOpen, Shield } from 'lucide-react'
 import { BackgroundPicker } from '@/components/settings/BackgroundPicker'
 import { useAuthStore } from '@/stores/authStore'
 import { useBackgroundStore } from '@/stores/backgroundStore'
@@ -44,6 +44,14 @@ export function AppLayout() {
               {user?.user_metadata?.full_name || user?.email}
             </span>
             <BackgroundPicker />
+            <Link
+              to="/privacy"
+              className="rounded-md p-1.5 text-mist hover:bg-navy hover:text-parchment transition-colors focus-ring"
+              aria-label="Integritet och cookies"
+              title="Privacy & cookies"
+            >
+              <Shield className="h-4 w-4" aria-hidden="true" />
+            </Link>
             <button
               onClick={signOut}
               className="rounded-md p-1.5 text-mist hover:bg-navy hover:text-parchment transition-colors focus-ring"

@@ -1,4 +1,5 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, Link } from 'react-router-dom'
+import { openConsentSettings } from '@/lib/consent'
 import { useAuthStore } from '@/stores/authStore'
 import logo from '@/assets/logo.png'
 
@@ -885,7 +886,11 @@ export function LandingPage() {
             <span className="font-display text-sm text-mist/60">Grimoire</span>
           </div>
           <p className="text-xs font-body text-mist/40 italic">Your adventures await beyond the gate...</p>
-          <p className="text-xs font-ui text-mist/30">© {new Date().getFullYear()} Grimoire</p>
+          <div className="flex items-center gap-4 text-xs font-ui text-mist/40">
+            <Link to="/privacy" className="hover:text-gold transition-colors">Privacy</Link>
+            <button onClick={openConsentSettings} className="hover:text-gold transition-colors">Cookie settings</button>
+            <span className="text-mist/30">© {new Date().getFullYear()} Grimoire</span>
+          </div>
         </div>
       </footer>
     </div>

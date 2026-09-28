@@ -24,11 +24,11 @@ export const useAuthStore = create<AuthState>((set) => ({
     const { data: { session } } = await supabase.auth.getSession()
     set({ session, user: session?.user ?? null, loading: false })
 
-    if (session?.user) setSentryUser(session.user.id, session.user.email ?? undefined)
+    if (session?.user) setSentryUser(session.user.id)
 
     supabase.auth.onAuthStateChange((_event, session) => {
       set({ session, user: session?.user ?? null })
-      if (session?.user) setSentryUser(session.user.id, session.user.email ?? undefined)
+      if (session?.user) setSentryUser(session.user.id)
       else clearSentryUser()
     })
   },
