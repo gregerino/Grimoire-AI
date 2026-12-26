@@ -34,8 +34,8 @@ travelRoutes.post('/start', async (req: Request, res: Response) => {
   }
 
   const [fromResult, toResult, campaignResult] = await Promise.all([
-    supabaseAdmin.from('world_locations').select('*').eq('id', from_id).single(),
-    supabaseAdmin.from('world_locations').select('*').eq('id', to_id).single(),
+    supabaseAdmin.from('world_locations').select('*').eq('id', from_id).eq('campaign_id', campaign_id).single(),
+    supabaseAdmin.from('world_locations').select('*').eq('id', to_id).eq('campaign_id', campaign_id).single(),
     supabaseAdmin.from('campaigns').select('chaos_factor').eq('id', campaign_id).single(),
   ])
 

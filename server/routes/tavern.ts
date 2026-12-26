@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { callerId } from '../lib/auth'
 import { resolveProvider, createCompletion } from '../lib/ai-provider'
 
 export const tavernRoutes = Router()
@@ -26,13 +27,13 @@ interface TavernResult {
 
 tavernRoutes.post('/generate', async (req: Request, res: Response) => {
   try {
-    const { campaign_id, region_name, user_id } = req.body
+    const { campaign_id, region_name } = req.body
     if (!campaign_id) {
       res.status(400).json({ error: 'Missing campaign_id' })
       return
     }
 
-    const provider = resolveProvider(user_id)
+    const provider = resolveProvider(callerId(res))
 
     const { data: campaign } = await supabaseAdmin
       .from('campaigns')

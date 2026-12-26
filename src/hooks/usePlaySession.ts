@@ -26,7 +26,6 @@ interface StoredMessage extends PlayMessage {
 
 interface Options {
   campaignId: string
-  userId: string
   ttsLanguage: string
   onStoryChunk: (chunk: string) => void
   onStoryDone: () => void
@@ -44,7 +43,7 @@ const toMessages = (stored: StoredMessage[]): PlayMessage[] =>
  * Everything about where the story is and what was said. Opening the page only
  * reads. A session is created when the player sends the first message.
  */
-export function usePlaySession({ campaignId, userId, ttsLanguage, onStoryChunk, onStoryDone, onGameState }: Options) {
+export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryDone, onGameState }: Options) {
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [moment, setMoment] = useState<Moment | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -159,7 +158,6 @@ export function usePlaySession({ campaignId, userId, ttsLanguage, onStoryChunk, 
         history: history.map(({ role, content }) => ({ role, content })),
         provider: campaign?.ai_provider,
         ttsLanguage,
-        userId,
       },
       {
         onChunk: (chunk) => {
@@ -194,7 +192,7 @@ export function usePlaySession({ campaignId, userId, ttsLanguage, onStoryChunk, 
       },
     )
     setStreaming(false)
-  }, [campaignId, campaign?.ai_provider, ttsLanguage, userId, onStoryChunk, onStoryDone, onGameState, applyCombat, refresh])
+  }, [campaignId, campaign?.ai_provider, ttsLanguage, onStoryChunk, onStoryDone, onGameState, applyCombat, refresh])
 
   /**
    * Sends one turn. Resolves to false if it could not be saved, in which case
@@ -249,7 +247,7 @@ export function usePlaySession({ campaignId, userId, ttsLanguage, onStoryChunk, 
     setEnding(true)
     setError(null)
     try {
-      await summarizeSession(session.id, campaignId, campaign?.character_name ?? undefined, userId)
+      await summarizeSession(session.id, campaignId, campaign?.character_name ?? undefined)
         .catch(() => updateSession(session.id, { ended_at: new Date().toISOString() }))
       const ended = session.id
       setSession(null)
@@ -265,7 +263,7 @@ export function usePlaySession({ campaignId, userId, ttsLanguage, onStoryChunk, 
       busy.current = false
       setEnding(false)
     }
-  }, [session, campaignId, campaign?.character_name, userId, refresh])
+  }, [session, campaignId, campaign?.character_name, refresh])
 
   const setProvider = useCallback(async (provider: AiProvider) => {
     setCampaign((prev) => prev && { ...prev, ai_provider: provider })

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express'
 import OpenAI from 'openai'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { callerId } from '../lib/auth'
 import { withRetry } from '../lib/retry'
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
@@ -12,10 +13,11 @@ export const ragRoutes = Router()
 // and finds the most similar document chunks for the campaign.
 ragRoutes.post('/search', async (req: Request, res: Response) => {
   try {
-    const { query, campaign_id, user_id, match_count = 5 } = req.body
+    const { query, campaign_id, include_rulebooks, match_count = 5 } = req.body
+    const user_id = callerId(res)
 
-    if (!query || (!campaign_id && !user_id)) {
-      res.status(400).json({ error: 'Missing query or campaign_id/user_id' })
+    if (!query) {
+      res.status(400).json({ error: 'Missing query' })
       return
     }
 
@@ -31,7 +33,7 @@ ragRoutes.post('/search', async (req: Request, res: Response) => {
     let rpcName: string
     let rpcParams: Record<string, unknown>
 
-    if (campaign_id && user_id) {
+    if (campaign_id && include_rulebooks) {
       rpcName = 'match_documents_with_rulebooks'
       rpcParams = {
         query_embedding: JSON.stringify(queryEmbedding),

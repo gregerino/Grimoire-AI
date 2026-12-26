@@ -1,15 +1,17 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedRow, callerId } from '../lib/auth'
 import { resolveProvider, createCompletion } from '../lib/ai-provider'
 
 export const npcRoutes = Router()
+npcRoutes.param('id', ownedRow('npcs'))
 
 // POST /api/npc/:id/ai-update — AI-driven NPC update based on session context
 npcRoutes.post('/:id/ai-update', async (req: Request, res: Response) => {
   const { id } = req.params
-  const { context, user_id } = req.body
+  const { context } = req.body
 
-  const provider = resolveProvider(user_id)
+  const provider = resolveProvider(callerId(res))
 
   const { data: npc, error } = await supabaseAdmin
     .from('npcs')

@@ -1,11 +1,14 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedCampaign, ownedRow, callerId, ownedCampaignId } from '../lib/auth'
 import { resolveProvider, createCompletion } from '../lib/ai-provider'
 import { writeWithOptional } from '../lib/optional-columns'
 import { parseChronicle } from '../services/chronicle'
 import { closingExcerpt } from '../../src/lib/narrative'
 
 export const sessionRoutes = Router()
+sessionRoutes.param('campaignId', ownedCampaign)
+sessionRoutes.param('id', ownedRow('sessions'))
 
 // POST /api/session — create a new session
 sessionRoutes.post('/', async (req: Request, res: Response) => {
@@ -71,10 +74,11 @@ sessionRoutes.patch('/:id', async (req: Request, res: Response) => {
 // POST /api/session/:id/message — save a chat message
 sessionRoutes.post('/:id/message', async (req: Request, res: Response) => {
   const { id } = req.params
-  const { campaign_id, role, content } = req.body
+  const { role, content } = req.body
+  const campaign_id = ownedCampaignId(res)
 
-  if (!campaign_id || !role || !content) {
-    res.status(400).json({ error: 'Missing campaign_id, role, or content' })
+  if (!role || !content) {
+    res.status(400).json({ error: 'Missing role or content' })
     return
   }
 
@@ -114,9 +118,10 @@ sessionRoutes.get('/:id/messages', async (req: Request, res: Response) => {
 // The session ends even if the model fails; the recap then falls back to an excerpt.
 sessionRoutes.post('/:id/summarize', async (req: Request, res: Response) => {
   const { id } = req.params
-  const { campaign_id, character_name, user_id } = req.body
+  const { character_name } = req.body
+  const campaign_id = ownedCampaignId(res)
 
-  const provider = resolveProvider(user_id)
+  const provider = resolveProvider(callerId(res))
 
   const { data: msgs } = await supabaseAdmin
     .from('messages')
@@ -180,7 +185,7 @@ ${transcript}`,
     return
   }
 
-  if (campaign_id && chronicle?.summary) {
+  if (chronicle?.summary) {
     const content = `Session summary: ${chronicle.summary.slice(0, 500)}`
     // A session that is reopened and ended again keeps one summary memory.
     const { data: earlier } = await supabaseAdmin

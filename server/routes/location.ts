@@ -1,7 +1,10 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedCampaign, ownedRow, ownedCampaignId } from '../lib/auth'
 
 export const locationRoutes = Router()
+locationRoutes.param('campaignId', ownedCampaign)
+locationRoutes.param('id', ownedRow('world_locations'))
 
 // GET /api/location/list/:campaignId
 locationRoutes.get('/list/:campaignId', async (req: Request, res: Response) => {
@@ -40,6 +43,7 @@ locationRoutes.get('/:id', async (req: Request, res: Response) => {
     .from('world_locations')
     .select('id, name, type, discovered')
     .eq('parent_id', id)
+    .eq('campaign_id', ownedCampaignId(res))
 
   res.json({ location: data, children: children || [] })
 })
@@ -123,7 +127,7 @@ locationRoutes.post('/:id/connect/:otherId', async (req: Request, res: Response)
 
   const [locA, locB] = await Promise.all([
     supabaseAdmin.from('world_locations').select('id, connected_locations').eq('id', id).single(),
-    supabaseAdmin.from('world_locations').select('id, connected_locations').eq('id', otherId).single(),
+    supabaseAdmin.from('world_locations').select('id, connected_locations').eq('id', otherId).eq('campaign_id', ownedCampaignId(res)).single(),
   ])
 
   if (!locA.data || !locB.data) {

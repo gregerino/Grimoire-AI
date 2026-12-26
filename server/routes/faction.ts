@@ -1,7 +1,10 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedCampaign, ownedRow } from '../lib/auth'
 
 export const factionRoutes = Router()
+factionRoutes.param('campaignId', ownedCampaign)
+factionRoutes.param('id', ownedRow('factions'))
 
 // GET /api/faction/list/:campaignId — list factions with reputation scores
 factionRoutes.get('/list/:campaignId', async (req: Request, res: Response) => {

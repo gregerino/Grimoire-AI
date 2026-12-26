@@ -122,7 +122,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   }, [playAmbient, playMusic, playSfx])
 
   const play = usePlaySession({
-    campaignId, userId, ttsLanguage, onStoryChunk: speakSoFar, onStoryDone: speakRest, onGameState,
+    campaignId, ttsLanguage, onStoryChunk: speakSoFar, onStoryDone: speakRest, onGameState,
   })
   const { campaign, moment, messages, streaming } = play
 

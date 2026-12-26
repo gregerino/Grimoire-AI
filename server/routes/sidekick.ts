@@ -1,9 +1,12 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedCampaign, ownedRow } from '../lib/auth'
 import { abilityModifier, proficiencyBonusForLevel, maxHpForLevel, armorClass } from '../services/sidekick'
 import type { SidekickKit, SidekickStats } from '../../src/types/database'
 
 export const sidekickRoutes = Router()
+sidekickRoutes.param('campaignId', ownedCampaign)
+sidekickRoutes.param('id', ownedRow('sidekicks'))
 
 // GET /api/sidekick/list/:campaignId
 sidekickRoutes.get('/list/:campaignId', async (req: Request, res: Response) => {

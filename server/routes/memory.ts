@@ -1,7 +1,10 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedCampaign, ownedRow } from '../lib/auth'
 
 export const memoryRoutes = Router()
+memoryRoutes.param('campaignId', ownedCampaign)
+memoryRoutes.param('id', ownedRow('campaign_memories'))
 
 memoryRoutes.get('/list/:campaignId', async (req: Request, res: Response) => {
   try {

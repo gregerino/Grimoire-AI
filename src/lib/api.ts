@@ -2,8 +2,16 @@ import type { PlayerThread } from '@/types/database'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
+/** Every call to the server carries the player's login; without it the server answers 401. */
+async function apiFetch(url: string, options?: RequestInit): Promise<Response> {
+  const { supabase } = await import('./supabase')
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  return fetch(url, { ...options, headers: { ...options?.headers, ...(token && { Authorization: `Bearer ${token}` }) } })
+}
+
 async function jsonFetch(url: string, options?: RequestInit) {
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     ...options,
     headers: { 'Content-Type': 'application/json', ...options?.headers },
   })
@@ -12,12 +20,6 @@ async function jsonFetch(url: string, options?: RequestInit) {
     throw new Error(err.error || 'Request failed')
   }
   return res.json()
-}
-
-async function authHeader() {
-  const { supabase } = await import('./supabase')
-  const { data } = await supabase.auth.getSession()
-  return { Authorization: `Bearer ${data.session?.access_token ?? ''}` }
 }
 
 // --- Sessions ---
@@ -40,10 +42,10 @@ export function updateSession(sessionId: string, updates: Record<string, unknown
   })
 }
 
-export function summarizeSession(sessionId: string, campaignId: string, characterName?: string, userId?: string) {
+export function summarizeSession(sessionId: string, campaignId: string, characterName?: string) {
   return jsonFetch(`${API_BASE}/session/${sessionId}/summarize`, {
     method: 'POST',
-    body: JSON.stringify({ campaign_id: campaignId, character_name: characterName, ...(userId && { user_id: userId }) }),
+    body: JSON.stringify({ campaign_id: campaignId, character_name: characterName }),
   })
 }
 
@@ -85,7 +87,6 @@ export async function uploadPdf(
   return jsonFetch(`${API_BASE}/pdf/process`, {
     method: 'POST',
     body: JSON.stringify({
-      user_id: userId,
       campaign_id: campaignId,
       storage_path: basePath,
       filename: safeName,
@@ -95,7 +96,7 @@ export async function uploadPdf(
 }
 
 export async function listPdfs(campaignId: string) {
-  const res = await fetch(`${API_BASE}/pdf/list/${campaignId}`)
+  const res = await apiFetch(`${API_BASE}/pdf/list/${campaignId}`)
 
   if (!res.ok) {
     const err = await res.json()
@@ -106,7 +107,7 @@ export async function listPdfs(campaignId: string) {
 }
 
 export async function deletePdf(pdfId: string) {
-  const res = await fetch(`${API_BASE}/pdf/${pdfId}`, { method: 'DELETE' })
+  const res = await apiFetch(`${API_BASE}/pdf/${pdfId}`, { method: 'DELETE' })
 
   if (!res.ok) {
     const err = await res.json()
@@ -117,7 +118,7 @@ export async function deletePdf(pdfId: string) {
 }
 
 export async function ragSearch(query: string, campaignId: string) {
-  const res = await fetch(`${API_BASE}/rag/search`, {
+  const res = await apiFetch(`${API_BASE}/rag/search`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, campaign_id: campaignId }),
@@ -138,7 +139,8 @@ function sanitizeFilename(name: string): string {
     .normalize('NFKD')
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[^\w\s.\-()]/g, '_')
+    .replace(/\s/g, ' ')
+    .replace(/[^\w .\-()]/g, '_')
 }
 
 const CHUNK_SIZE = 5 * 1024 * 1024
@@ -166,7 +168,6 @@ export async function uploadRulebook(file: File, userId: string) {
   return jsonFetch(`${API_BASE}/rulebook/process`, {
     method: 'POST',
     body: JSON.stringify({
-      user_id: userId,
       storage_path: basePath,
       filename: safeName,
       total_chunks: totalChunks > 1 ? totalChunks : undefined,
@@ -175,7 +176,7 @@ export async function uploadRulebook(file: File, userId: string) {
 }
 
 export async function listRulebooks(userId: string) {
-  const res = await fetch(`${API_BASE}/rulebook/list/${userId}`)
+  const res = await apiFetch(`${API_BASE}/rulebook/list/${userId}`)
   if (!res.ok) {
     const err = await res.json()
     throw new Error(err.error || 'Failed to list rulebooks')
@@ -184,7 +185,7 @@ export async function listRulebooks(userId: string) {
 }
 
 export async function deleteRulebook(rulebookId: string) {
-  const res = await fetch(`${API_BASE}/rulebook/${rulebookId}`, { method: 'DELETE' })
+  const res = await apiFetch(`${API_BASE}/rulebook/${rulebookId}`, { method: 'DELETE' })
   if (!res.ok) {
     const err = await res.json()
     throw new Error(err.error || 'Failed to delete rulebook')
@@ -342,10 +343,10 @@ export function performRest(
 
 // --- NPC ---
 
-export function aiUpdateNpc(npcId: string, context: string, userId?: string) {
+export function aiUpdateNpc(npcId: string, context: string) {
   return jsonFetch(`${API_BASE}/npc/${npcId}/ai-update`, {
     method: 'POST',
-    body: JSON.stringify({ context, ...(userId && { user_id: userId }) }),
+    body: JSON.stringify({ context }),
   })
 }
 
@@ -398,7 +399,7 @@ export async function generateImage(
 // --- TTS ---
 
 export async function fetchTtsAudio(text: string, speaker: string, voiceId?: string | null, temperature?: number): Promise<Blob> {
-  const res = await fetch(`${API_BASE}/tts/stream`, {
+  const res = await apiFetch(`${API_BASE}/tts/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, speaker, ...(voiceId ? { voiceId } : {}), ...(temperature != null ? { temperature } : {}) }),
@@ -512,10 +513,10 @@ export function deleteMemory(id: string) {
 
 // --- Tavern ---
 
-export function generateTavern(campaignId: string, regionName?: string, userId?: string) {
+export function generateTavern(campaignId: string, regionName?: string) {
   return jsonFetch(`${API_BASE}/tavern/generate`, {
     method: 'POST',
-    body: JSON.stringify({ campaign_id: campaignId, region_name: regionName, ...(userId && { user_id: userId }) }),
+    body: JSON.stringify({ campaign_id: campaignId, region_name: regionName }),
   })
 }
 
@@ -528,7 +529,6 @@ export interface ChatRequest {
   history: { role: string; content: string }[]
   provider?: 'claude' | 'openai'
   ttsLanguage?: string
-  userId?: string
 }
 
 export interface ChatHandlers {
@@ -544,9 +544,9 @@ export interface ChatHandlers {
 /** Streams one reply. Calls exactly one of onDone and onError, and never throws. */
 export async function sendChatMessage(request: ChatRequest, handlers: ChatHandlers): Promise<void> {
   try {
-    const res = await fetch(`${API_BASE}/chat`, {
+    const res = await apiFetch(`${API_BASE}/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message: request.message,
         campaign_id: request.campaignId,
@@ -554,7 +554,6 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
         history: request.history,
         ...(request.provider && { provider: request.provider }),
         ...(request.ttsLanguage && { ttsLanguage: request.ttsLanguage }),
-        ...(request.userId && { user_id: request.userId }),
       }),
     })
     if (!res.ok) {
@@ -602,8 +601,6 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
 // --- Story threads ---
 
 export async function listThreads(campaignId: string): Promise<PlayerThread[]> {
-  const { threads } = await jsonFetch(`${API_BASE}/story/${campaignId}/threads`, {
-    headers: await authHeader(),
-  })
+  const { threads } = await jsonFetch(`${API_BASE}/story/${campaignId}/threads`)
   return threads
 }

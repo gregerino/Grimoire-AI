@@ -3,7 +3,7 @@ import crypto from 'crypto'
 import OpenAI from 'openai'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { withRetry } from '../lib/retry'
-import { requireCampaignOwner } from '../lib/auth'
+import { callerId } from '../lib/auth'
 import { anthropic, openai, OPENAI_MODEL, resolveProvider } from '../lib/ai-provider'
 import { ControlBlockFilter } from '../lib/stream-filter'
 import { writeWithOptional } from '../lib/optional-columns'
@@ -76,9 +76,7 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
       return
     }
 
-    // Before anything is read, and before a paid model can be called.
-    const userId = await requireCampaignOwner(req, res, String(campaign_id))
-    if (!userId) return
+    const userId = callerId(res)
 
     const [campaignResult, ragResults, memoriesResult, locationsResult, factionsResult, reputationsResult, questsResult, npcs, npcMemories, threads, lastScene] = await Promise.all([
       supabaseAdmin

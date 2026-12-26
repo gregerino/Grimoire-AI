@@ -1,16 +1,24 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedRow, callerId, isOwnFile } from '../lib/auth'
 import { parsePdfToChunks } from '../services/chunker'
 import { embedAndStoreRulebook } from '../services/embedder'
 
 export const rulebookRoutes = Router()
+rulebookRoutes.param('id', ownedRow('rulebooks'))
 
 rulebookRoutes.post('/process', async (req: Request, res: Response): Promise<void> => {
   try {
-    const { user_id: userId, storage_path: storagePath, filename, total_chunks: totalChunks } = req.body
+    const { storage_path: storagePath, filename, total_chunks: totalChunks } = req.body
 
-    if (!userId || !storagePath || !filename) {
-      res.status(400).json({ error: 'Missing user_id, storage_path, or filename' })
+    const userId = callerId(res)
+
+    if (!storagePath || !filename) {
+      res.status(400).json({ error: 'Missing storage_path or filename' })
+      return
+    }
+    if (!isOwnFile(userId, storagePath)) {
+      res.status(404).json({ error: 'File not found' })
       return
     }
 
@@ -91,7 +99,11 @@ async function processInBackground(
 }
 
 rulebookRoutes.get('/list/:userId', async (req: Request, res: Response) => {
-  const { userId } = req.params
+  const userId = callerId(res)
+  if (req.params.userId !== userId) {
+    res.status(404).json({ error: '404 Not Found' })
+    return
+  }
 
   const { data, error } = await supabaseAdmin
     .from('rulebooks')
@@ -121,7 +133,10 @@ rulebookRoutes.delete('/:id', async (req: Request, res: Response) => {
     return
   }
 
-  await supabaseAdmin.storage.from('pdfs').remove([rulebook.storage_path])
+  // Players can write this row themselves, so the path is not trusted.
+  if (isOwnFile(callerId(res), rulebook.storage_path)) {
+    await supabaseAdmin.storage.from('pdfs').remove([rulebook.storage_path])
+  }
   const { error } = await supabaseAdmin.from('rulebooks').delete().eq('id', id)
 
   if (error) {

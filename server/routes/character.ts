@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express'
 import { extractCharacterId, fetchDndbCharacter } from '../services/dndbeyond-sync'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedCampaign } from '../lib/auth'
 
 export const characterRoutes = Router()
+characterRoutes.param('campaignId', ownedCampaign)
 
 // POST /api/character/save — save parsed character sheet to campaign
 characterRoutes.post('/save', async (req: Request, res: Response): Promise<void> => {

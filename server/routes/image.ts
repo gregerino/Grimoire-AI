@@ -2,11 +2,13 @@ import { Router, Request, Response } from 'express'
 import OpenAI from 'openai'
 import { createHash } from 'crypto'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { ownedRow } from '../lib/auth'
 import { withRetry } from '../lib/retry'
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
 
 export const imageRoutes = Router()
+imageRoutes.param('id', ownedRow('npcs'))
 
 function hashPrompt(prompt: string): string {
   return createHash('sha256').update(prompt).digest('hex').slice(0, 16)

@@ -8,7 +8,6 @@ import { say, toFantasyError } from '@/lib/errors'
 import { useTr } from '@/lib/i18n'
 import { dispositionColor, dispositionLabel } from '@/lib/labels'
 import { supabase } from '@/lib/supabase'
-import { useAuthStore } from '@/stores/authStore'
 import type { Npc, NpcInteractionLog } from '@/types/database'
 import { NpcInteractionHistory } from './NpcInteractionHistory'
 import { NpcPortrait } from './NpcPortrait'
@@ -31,7 +30,6 @@ const inputClass = 'w-full resize-none rounded-md border border-navy bg-midnight
 
 export function NpcDetailModal({ npc, aliases, memories, onClose, onChanged, onOpenChapter }: Props) {
   const tr = useTr()
-  const userId = useAuthStore((s) => s.user?.id)
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState(() => toFields(npc))
   const [context, setContext] = useState('')
@@ -59,7 +57,7 @@ export function NpcDetailModal({ npc, aliases, memories, onClose, onChanged, onO
     setUpdating(true)
     setError(null)
     try {
-      const { npc: updated } = await aiUpdateNpc(npc.id, context, userId)
+      const { npc: updated } = await aiUpdateNpc(npc.id, context)
       if (updated) setForm(toFields(updated))
       setContext('')
       onChanged()

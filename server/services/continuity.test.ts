@@ -45,8 +45,11 @@ const { chatRoutes } = await import('../routes/chat')
 const { sessionRoutes } = await import('../routes/session')
 const { storyRoutes } = await import('../routes/story')
 
+const { requireUser } = await import('../lib/auth')
+
 const app = express()
 app.use(express.json())
+app.use('/api', requireUser)
 app.use('/api/chat', chatRoutes)
 app.use('/api/session', sessionRoutes)
 app.use('/api/story', storyRoutes)
@@ -218,7 +221,7 @@ describe('personal goals', () => {
 })
 
 describe('ending a session', () => {
-  const end = () => fetch(`${base}/session/${S1}/summarize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ campaign_id: A }) })
+  const end = () => fetch(`${base}/session/${S1}/summarize`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer user:u1' }, body: JSON.stringify({ campaign_id: A }) })
   beforeEach(() => {
     holder.db.tables.messages = [{ id: 'm', session_id: S1, campaign_id: A, role: 'assistant', content: 'He nods. The fire dies.', created_at: '1' }]
   })

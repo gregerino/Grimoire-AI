@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { callerId } from '../lib/auth'
 import { withRetry } from '../lib/retry'
 import { openai, resolveProvider, createCompletion } from '../lib/ai-provider'
 import { resolveFateRoll, type FateResult } from '../../src/lib/fate-chart'
@@ -40,9 +41,9 @@ function determineLootQuality(fateResult: FateResult): { rarityPool: string[]; i
 
 lootRoutes.post('/generate', async (req: Request, res: Response) => {
   try {
-    const { campaign_id, monster_name, monster_cr, context, chaos_factor = 5, user_id } = req.body
+    const { campaign_id, monster_name, monster_cr, context, chaos_factor = 5 } = req.body
 
-    const provider = resolveProvider(user_id)
+    const provider = resolveProvider(callerId(res))
 
     if (!campaign_id || !monster_name) {
       res.status(400).json({ error: 'Missing campaign_id or monster_name' })
