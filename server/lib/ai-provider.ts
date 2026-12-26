@@ -5,6 +5,9 @@ import type { AiProvider } from '../../src/types/database'
 export const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
 export const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
 
+// Text model used everywhere the provider is 'openai'
+export const OPENAI_MODEL = 'gpt-6.3-astra'
+
 const ADMIN_USER_ID = process.env.ADMIN_USER_ID
 
 export function resolveProvider(userId: string | undefined, campaignProvider: AiProvider = 'claude'): AiProvider {
@@ -36,9 +39,10 @@ export async function createCompletion(opts: {
     ...opts.messages,
   ]
 
-  const isReasoning = (opts.model || 'gpt-5.5').startsWith('gpt-5')
+  const model = opts.model || OPENAI_MODEL
+  const isReasoning = /^gpt-[56]/.test(model)
   const result = await openai.chat.completions.create({
-    model: opts.model || 'gpt-5.5',
+    model,
     ...(isReasoning
       ? { max_completion_tokens: opts.maxTokens }
       : { max_tokens: opts.maxTokens, temperature: opts.temperature }),

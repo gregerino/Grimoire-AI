@@ -568,10 +568,10 @@ export function PlayPage() {
                 if (id) supabase.from('campaigns').update({ ai_provider: next }).eq('id', id).then()
               }}
               className="flex items-center gap-1 rounded px-2 py-1 text-[10px] text-mist hover:text-parchment transition-colors focus-ring"
-              aria-label={`Byt AI-modell, nuvarande: ${aiProvider === 'claude' ? 'Claude' : 'GPT-5.5'}`}
+              aria-label={`Byt AI-modell, nuvarande: ${aiProvider === 'claude' ? 'Claude' : 'GPT-6.3'}`}
             >
               <Bot className="h-3 w-3" aria-hidden="true" />
-              <span>{aiProvider === 'claude' ? 'Claude' : 'GPT-5.5'}</span>
+              <span>{aiProvider === 'claude' ? 'Claude' : 'GPT-6.3'}</span>
             </button>
           )}
 

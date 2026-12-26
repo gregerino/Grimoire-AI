@@ -3,7 +3,7 @@ import crypto from 'crypto'
 import OpenAI from 'openai'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { withRetry } from '../lib/retry'
-import { anthropic, openai, resolveProvider } from '../lib/ai-provider'
+import { anthropic, openai, OPENAI_MODEL, resolveProvider } from '../lib/ai-provider'
 import { buildSystemPrompt, MAX_HISTORY_MESSAGES, MAX_RESPONSE_TOKENS, type WorldContext } from '../prompts/dm-system'
 import type { Campaign, AiProvider } from '../../src/types/database'
 
@@ -43,7 +43,7 @@ function streamOpenAI({ systemPrompt, messages, onText, onEnd, onError }: Stream
   ;(async () => {
     try {
       const stream = await openai.chat.completions.create({
-        model: 'gpt-5.5',
+        model: OPENAI_MODEL,
         messages: openaiMessages,
         stream: true,
         max_completion_tokens: MAX_RESPONSE_TOKENS,
