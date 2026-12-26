@@ -19,6 +19,7 @@ import { tavernRoutes } from './routes/tavern'
 import { lootRoutes } from './routes/loot'
 import { rulebookRoutes } from './routes/rulebook'
 import { sidekickRoutes } from './routes/sidekick'
+import { storyRoutes } from './routes/story'
 
 dotenv.config()
 initServerSentry()
@@ -46,6 +47,7 @@ app.use('/api/tavern', tavernRoutes)
 app.use('/api/loot', lootRoutes)
 app.use('/api/rulebook', rulebookRoutes)
 app.use('/api/sidekick', sidekickRoutes)
+app.use('/api/story', storyRoutes)
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' })

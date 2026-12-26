@@ -1,4 +1,4 @@
-import type { CharacterSheet } from './character-parser'
+import { toPersonality, type CharacterSheet } from './character-parser'
 
 const DNDB_CHARACTER_API = 'https://character-service.dndbeyond.com/character/v5/character'
 
@@ -90,6 +90,7 @@ interface DndbCharacterData {
   classSpells?: Array<{ spellSlots: number[] | null }>
   currencies: { cp: number; sp: number; ep: number; gp: number; pp: number }
   feats?: Array<{ definition: { name: string } }>
+  traits?: { personalityTraits?: string | null; ideals?: string | null; bonds?: string | null; flaws?: string | null } | null
 }
 
 const ABILITY_IDS: Record<number, string> = {
@@ -410,5 +411,11 @@ function mapToCharacterSheet(data: DndbCharacterData): CharacterSheet {
     defenses: '',
     senses: '',
     hitDice: `${level}d${hitDieSize}`,
+    personality: toPersonality({
+      traits: data.traits?.personalityTraits,
+      ideals: data.traits?.ideals,
+      bonds: data.traits?.bonds,
+      flaws: data.traits?.flaws,
+    }),
   }
 }

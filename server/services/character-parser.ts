@@ -31,6 +31,21 @@ export interface CharacterSheet {
   defenses: string
   senses: string
   hitDice: string
+  /** The player's own words about who the character is. Missing if not filled in. */
+  personality?: CharacterPersonality
+}
+
+export interface CharacterPersonality {
+  traits?: string
+  ideals?: string
+  bonds?: string
+  flaws?: string
+}
+
+/** Leaves out empty fields, and the whole object when nothing is filled in. */
+export function toPersonality(raw: Record<keyof CharacterPersonality, string | null | undefined>): CharacterPersonality | undefined {
+  const filled = Object.entries(raw).flatMap(([key, value]) => (value?.trim() ? [[key, value.trim()]] : []))
+  return filled.length ? Object.fromEntries(filled) : undefined
 }
 
 function num(s: string | undefined | null): number {
@@ -142,6 +157,12 @@ function buildSheetFromFields(f: Record<string, string>, spellAnnotations: Annot
     defenses: f['Defenses'] || '',
     senses: f['AdditionalSenses'] || '',
     hitDice: f['Total'] || '',
+    personality: toPersonality({
+      traits: f['PersonalityTraits '] ?? f['PersonalityTraits'],
+      ideals: f['Ideals'],
+      bonds: f['Bonds'],
+      flaws: f['Flaws'],
+    }),
   }
 }
 

@@ -39,6 +39,9 @@ export interface Session {
   summary: string | null
   started_at: string
   ended_at: string | null
+  /** Short "last time" text. Missing until migration 018 has run. */
+  recap?: string | null
+  open_question?: string | null
 }
 
 export interface Npc {
@@ -57,6 +60,10 @@ export interface Npc {
   portrait_url: string | null
   last_seen_session_id: string | null
   location_id: string | null
+  /** Set when the player has confirmed that two entries are the same person. */
+  merged_into?: string | null
+  /** People the player has confirmed are someone else. */
+  distinct_from?: string[] | null
   created_at: string
 }
 
@@ -281,5 +288,34 @@ export interface TravelEvent {
   to_location_id: string | null
   encounter_type: 'combat' | 'social' | 'discovery' | 'hazard' | 'peaceful' | null
   description: string | null
+  created_at: string
+}
+
+export type ThreadKind = 'promise' | 'debt' | 'decision' | 'world'
+export type ThreadStatus = 'open' | 'surfaced' | 'resolved'
+
+/** What the player may see of a story thread. The DM's plans stay on the server. */
+export interface PlayerThread {
+  id: string
+  session_id: string | null
+  kind: ThreadKind
+  summary: string
+  status: ThreadStatus
+  outcome: string | null
+  resolved_session_id: string | null
+  npc_ids: string[]
+  created_at: string
+}
+
+/** An event about someone the app could not identify with certainty. */
+export interface NpcReview {
+  id: string
+  campaign_id: string
+  session_id: string | null
+  npc_name: string
+  candidate_ids: string[]
+  met: { race?: string; disposition?: string; description?: string } | null
+  interaction: { type?: InteractionType; summary?: string; sentiment?: 'positive' | 'negative' | 'neutral' } | null
+  status: 'open' | 'resolved'
   created_at: string
 }

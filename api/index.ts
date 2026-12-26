@@ -18,6 +18,7 @@ import { tavernRoutes } from '../server/routes/tavern'
 import { lootRoutes } from '../server/routes/loot'
 import { rulebookRoutes } from '../server/routes/rulebook'
 import { sidekickRoutes } from '../server/routes/sidekick'
+import { storyRoutes } from '../server/routes/story'
 
 initServerSentry()
 
@@ -58,6 +59,7 @@ app.use('/api/tavern', tavernRoutes)
 app.use('/api/loot', lootRoutes)
 app.use('/api/rulebook', rulebookRoutes)
 app.use('/api/sidekick', sidekickRoutes)
+app.use('/api/story', storyRoutes)
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' })
@@ -65,6 +67,7 @@ app.get('/api/health', (_req, res) => {
 
 Sentry.setupExpressErrorHandler(app)
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('Unhandled error:', err.message)
   res.status(500).json({ error: err.message || 'Internal server error' })

@@ -3,8 +3,15 @@ import crypto from 'crypto'
 import OpenAI from 'openai'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { withRetry } from '../lib/retry'
+import { requireCampaignOwner } from '../lib/auth'
 import { anthropic, openai, OPENAI_MODEL, resolveProvider } from '../lib/ai-provider'
+import { ControlBlockFilter } from '../lib/stream-filter'
+import { writeWithOptional } from '../lib/optional-columns'
 import { buildSystemPrompt, MAX_HISTORY_MESSAGES, MAX_RESPONSE_TOKENS, type WorldContext } from '../prompts/dm-system'
+import { applyThreadUpdates, loadThreads, threadPromptBlock, type ThreadUpdate } from '../services/story-threads'
+import { loadNpcMemories, loadNpcs, npcPromptBlock, recordNpcInteraction, recordNpcMet } from '../services/npc-memory'
+import { cleanNarrative } from '../../src/lib/narrative'
+import { filterSuggestions, parseSuggestions } from '../../src/lib/suggestions'
 import type { Campaign, AiProvider } from '../../src/types/database'
 
 export const chatRoutes = Router()
@@ -69,13 +76,17 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
       return
     }
 
-    const [campaignResult, ragResults, memoriesResult, locationsResult, factionsResult, reputationsResult, questsResult] = await Promise.all([
+    // Before anything is read, and before a paid model can be called.
+    const userId = await requireCampaignOwner(req, res, String(campaign_id))
+    if (!userId) return
+
+    const [campaignResult, ragResults, memoriesResult, locationsResult, factionsResult, reputationsResult, questsResult, npcs, npcMemories, threads, lastScene] = await Promise.all([
       supabaseAdmin
         .from('campaigns')
         .select('*')
         .eq('id', campaign_id)
         .single(),
-      getRAGContext(message, campaign_id, req.body.user_id),
+      getRAGContext(message, campaign_id, userId),
       supabaseAdmin
         .from('campaign_memories')
         .select('content, category, importance')
@@ -97,9 +108,13 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
         .eq('campaign_id', campaign_id),
       supabaseAdmin
         .from('quests')
-        .select('title, status, description')
+        .select('title, status, description, priority')
         .eq('campaign_id', campaign_id)
         .in('status', ['rumor', 'active']),
+      loadNpcs(campaign_id),
+      loadNpcMemories(campaign_id),
+      loadThreads(campaign_id),
+      history.length === 0 ? getLastScene(campaign_id, session_id) : Promise.resolve(''),
     ])
 
     const campaign = campaignResult.data as Campaign | null
@@ -127,7 +142,7 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
       ? locations.find((l: { id: string }) => l.id === campaign.current_location_id) || null
       : null
 
-    const activeQuests = (questsResult.data || []) as Array<{ title: string; status: string; description: string | null }>
+    const activeQuests = (questsResult.data || []) as Array<{ title: string; status: string; description: string | null; priority?: string }>
 
     const resolveTimeOfDay = (h: number) =>
       h >= 5 && h < 7 ? 'dawn' : h >= 7 && h < 10 ? 'morning' : h >= 10 && h < 14 ? 'midday'
@@ -143,14 +158,14 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
         return { name: f.name, score, tier: tierFromScore(score) }
       }),
       discoveredLocations: locations.map((l: { name: string }) => l.name),
-      activeQuests: activeQuests.map((q) => ({ title: q.title, status: q.status, description: q.description })),
+      activeQuests: activeQuests.map((q) => ({ title: q.title, status: q.status, description: q.description, personal: q.priority === 'personal' })),
     }
 
     const campaignProvider: AiProvider =
       overrideProvider === 'openai' || overrideProvider === 'claude'
         ? overrideProvider
         : campaign?.ai_provider ?? 'claude'
-    const provider = resolveProvider(req.body.user_id, campaignProvider)
+    const provider = resolveProvider(userId, campaignProvider)
 
     let activeConditions: string[] = []
     if (campaign) {
@@ -164,9 +179,20 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
       }
     }
 
-    const systemPrompt = buildSystemPrompt(campaign, ragResults, memories, activeConditions, ttsLanguage, worldContext)
+    const trimmedHistory: { role: string; content: string }[] = history.slice(-MAX_HISTORY_MESSAGES)
+    const seenText = [lastScene, ...trimmedHistory.map((h) => h.content), message].join('\n')
+    const worldDay = campaign?.world_day ?? 1
+    const continuity = [
+      npcPromptBlock(npcs, npcMemories, {
+        locationId: campaign?.current_location_id ?? null,
+        recentText: seenText.slice(-6000),
+      }),
+      threadPromptBlock(threads, worldDay, new Map(npcs.map((n) => [n.id, n.name]))),
+      lastScene && `[WHERE THE STORY LEFT OFF: continue from here, do not introduce the character or the campaign again]\n${lastScene}\n[END]`,
+    ].filter((block): block is string => !!block)
 
-    const trimmedHistory = history.slice(-MAX_HISTORY_MESSAGES)
+    const systemPrompt = buildSystemPrompt(campaign, ragResults, memories, activeConditions, ttsLanguage, worldContext, continuity)
+
     const chatMessages = [
       ...trimmedHistory.map((h: { role: string; content: string }) => ({
         role: h.role as 'user' | 'assistant',
@@ -180,6 +206,11 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
     res.setHeader('Connection', 'keep-alive')
 
     let fullResponse = ''
+    let failed = false
+    const visible = new ControlBlockFilter()
+    const send = (payload: unknown) => {
+      if (!res.writableEnded) res.write(`data: ${JSON.stringify(payload)}\n\n`)
+    }
 
     const streamFn = provider === 'openai' ? streamOpenAI : streamClaude
 
@@ -188,26 +219,57 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
       messages: chatMessages,
       onText(text) {
         fullResponse += text
-        res.write(`data: ${JSON.stringify({ content: text })}\n\n`)
+        // The raw reply contains DM-only blocks. Only the story is streamed.
+        const shown = visible.push(text)
+        if (shown) send({ content: shown })
       },
       async onEnd() {
-        const speechSegments = parseSpeechSegments(fullResponse)
-        if (speechSegments) {
-          res.write(`data: ${JSON.stringify({ speechSegments })}\n\n`)
+        // The Claude SDK emits "end" after "error" too.
+        if (failed) return
+        try {
+          const rest = visible.flush()
+          if (rest) send({ content: rest })
+
+          const narrative = cleanNarrative(fullResponse)
+          const knownText = [
+            seenText, narrative, campaign?.character_name ?? '',
+            ...npcs.map((n) => n.name),
+            ...(worldContext.discoveredLocations ?? []),
+            ...activeQuests.map((q) => q.title),
+          ].join('\n')
+          const suggestions = filterSuggestions(parseSuggestions(fullResponse), knownText)
+
+          // Saved here rather than by the browser, so a reload in the middle of
+          // a reply neither loses it nor stores it twice.
+          if (session_id && narrative) {
+            const saved = await saveReply(session_id, campaign_id, narrative, suggestions)
+            if (!saved) send({ saveFailed: true })
+          }
+          if (suggestions.length > 0) send({ suggestions })
+
+          const speechSegments = parseSpeechSegments(fullResponse)
+          if (speechSegments) send({ speechSegments })
+
+          const gameState = parseGameState(fullResponse)
+          if (gameState) {
+            send({ gameState: toPlayerGameState(gameState) })
+            await processGameState(gameState, campaign_id, session_id)
+          }
+        } catch (err) {
+          console.error('Could not finish turn:', err instanceof Error ? err.message : err)
+          send({ saveFailed: true })
         }
-        const gameState = parseGameState(fullResponse)
-        if (gameState) {
-          res.write(`data: ${JSON.stringify({ gameState })}\n\n`)
-          await processGameState(gameState, campaign_id, session_id)
+        if (!res.writableEnded) {
+          res.write('data: [DONE]\n\n')
+          res.end()
         }
-        res.write('data: [DONE]\n\n')
-        res.end()
       },
       onError(error) {
+        failed = true
         const msg = error.message || 'Stream error'
         console.error(`${provider} stream error:`, msg)
         if (!res.writableEnded) {
-          res.write(`data: ${JSON.stringify({ error: msg })}\n\n`)
+          send({ error: msg })
           res.end()
         }
       },
@@ -223,6 +285,50 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
     }
   }
 })
+
+async function saveReply(sessionId: string, campaignId: string, content: string, suggestions: string[]): Promise<boolean> {
+  const { data: session } = await supabaseAdmin
+    .from('sessions')
+    .select('id, campaign_id')
+    .eq('id', sessionId)
+    .maybeSingle()
+  if (!session || session.campaign_id !== campaignId) return false
+
+  const { error } = await writeWithOptional(
+    { session_id: sessionId, campaign_id: campaignId, role: 'assistant', content },
+    { suggested_actions: suggestions },
+    (row) => supabaseAdmin.from('messages').insert(row),
+  )
+  if (error) console.error('Could not save reply:', error.message)
+  return !error
+}
+
+/** The end of the previous session, for the first message of a new one. */
+async function getLastScene(campaignId: string, currentSessionId?: string): Promise<string> {
+  const { data } = await supabaseAdmin
+    .from('messages')
+    .select('session_id, role, content')
+    .eq('campaign_id', campaignId)
+    .order('created_at', { ascending: false })
+    .limit(8)
+  return ((data ?? []) as { session_id: string; role: string; content: string }[])
+    .filter((m) => m.session_id !== currentSessionId)
+    .slice(0, 6)
+    .reverse()
+    .map((m) => `${m.role === 'user' ? 'PLAYER' : 'DM'}: ${m.content.slice(0, 1500)}`)
+    .join('\n\n')
+}
+
+/** Everything else in the gamestate block is for the server and the DM only. */
+const PLAYER_FIELDS = [
+  'hpChange', 'conditionsApplied', 'conditionsLifted', 'lootFound', 'currencyFound', 'timeAdvance', 'xpGained',
+  'combatStart', 'combatEnd', 'combatDamage', 'combatHealing', 'spellSlotUsed', 'deathSaveResult',
+  'restType', 'hitDiceUsed', 'levelUp', 'audio',
+] as const
+
+function toPlayerGameState(gs: GameState): Partial<GameState> {
+  return Object.fromEntries(PLAYER_FIELDS.filter((key) => gs[key] !== undefined).map((key) => [key, gs[key]]))
+}
 
 async function getRAGContext(
   query: string,
@@ -270,12 +376,26 @@ interface GameState {
   hpChange?: number
   conditionsAdded?: string[]
   conditionsRemoved?: string[]
-  lootFound?: { name: string; category: string; description?: string }[]
+  lootFound?: {
+    name: string
+    category: string
+    description?: string
+    rarity?: string
+    weight?: number
+    value_gp?: number
+    value_sp?: number
+    value_cp?: number
+    properties?: Record<string, unknown>
+  }[]
+  currencyFound?: { gp?: number; sp?: number; cp?: number }
+  timeAdvance?: number
+  storyThreads?: ThreadUpdate[]
   xpGained?: number
   memoryUpdate?: string
   locationChange?: string
   chaosFactor?: number
   npcMet?: {
+    npcId?: string
     name: string
     race?: string
     disposition: string
@@ -342,6 +462,7 @@ interface GameState {
     alignment?: string
   }
   npcInteraction?: {
+    npcId?: string
     npcName: string
     type: 'conversation' | 'combat' | 'trade' | 'quest' | 'other'
     summary: string
@@ -355,7 +476,7 @@ interface GameState {
   }
 }
 
-function parseSpeechSegments(text: string): Array<{ speaker: string; text: string }> | null {
+export function parseSpeechSegments(text: string): Array<{ speaker: string; text: string }> | null {
   const match = text.match(/```speech\s*\n([\s\S]*?)\n```/)
   if (!match) return null
   try {
@@ -367,7 +488,7 @@ function parseSpeechSegments(text: string): Array<{ speaker: string; text: strin
   }
 }
 
-function parseGameState(text: string): GameState | null {
+export function parseGameState(text: string): GameState | null {
   const match = text.match(/```gamestate\s*\n([\s\S]*?)\n```/)
   if (!match) return null
   try {
@@ -377,7 +498,7 @@ function parseGameState(text: string): GameState | null {
   }
 }
 
-async function processGameState(
+export async function processGameState(
   gs: GameState,
   campaignId: string,
   sessionId?: string,
@@ -418,6 +539,19 @@ async function processGameState(
     }
   }
 
+  if (gs.timeAdvance && gs.timeAdvance > 0) {
+    const { data: campaign } = await supabaseAdmin
+      .from('campaigns')
+      .select('world_day, world_hour')
+      .eq('id', campaignId)
+      .single()
+    if (campaign) {
+      const hours = (campaign.world_hour ?? 8) + Math.round(gs.timeAdvance)
+      updates.world_day = (campaign.world_day ?? 1) + Math.floor(hours / 24)
+      updates.world_hour = hours % 24
+    }
+  }
+
   if (Object.keys(updates).length > 0) {
     await supabaseAdmin
       .from('campaigns')
@@ -441,33 +575,10 @@ async function processGameState(
     })
   }
 
-  if (gs.npcMet) {
-    const { data: existing } = await supabaseAdmin
-      .from('npcs')
-      .select('id')
-      .eq('campaign_id', campaignId)
-      .ilike('name', gs.npcMet.name)
-      .maybeSingle()
-
-    if (!existing) {
-      const { data: newNpc } = await supabaseAdmin.from('npcs').insert({
-        campaign_id: campaignId,
-        name: gs.npcMet.name,
-        race: gs.npcMet.race || null,
-        description: gs.npcMet.description || null,
-        disposition: gs.npcMet.disposition || 'neutral',
-      }).select('id, campaign_id, name, race, occupation, description').single()
-
-      if (newNpc) {
-        generateNpcPortraitAsync(newNpc)
-      }
-    }
-  }
-
   if (gs.questUpdate) {
     const { data: existing } = await supabaseAdmin
       .from('quests')
-      .select('id, updates, status')
+      .select('id, updates, status, priority')
       .eq('campaign_id', campaignId)
       .eq('title', gs.questUpdate.title)
       .single()
@@ -521,15 +632,16 @@ async function processGameState(
         ? [...prevUpdates, { timestamp: new Date().toISOString(), text: gs.questUpdate.update }]
         : prevUpdates
 
-      const questPatch: Record<string, unknown> = {
-        status: gs.questUpdate.status,
-        updates: newUpdate,
-      }
-      if (gs.questUpdate.description) questPatch.description = gs.questUpdate.description
+      // The player owns personal goals: the DM may add to the log, nothing else.
+      const isPersonal = existing.priority === 'personal'
+      const questPatch: Record<string, unknown> = isPersonal
+        ? { updates: newUpdate }
+        : { status: gs.questUpdate.status, updates: newUpdate }
+      if (!isPersonal && gs.questUpdate.description) questPatch.description = gs.questUpdate.description
       if (sourceNpcId) questPatch.source_npc_id = sourceNpcId
       if (targetLocationId) questPatch.target_location_id = targetLocationId
       if (reward && Object.keys(reward).length > 0) questPatch.reward = reward
-      if (gs.questUpdate.status === 'completed' || gs.questUpdate.status === 'failed') {
+      if (!isPersonal && (gs.questUpdate.status === 'completed' || gs.questUpdate.status === 'failed')) {
         questPatch.completed_at = new Date().toISOString()
       }
 
@@ -561,9 +673,37 @@ async function processGameState(
       name: item.name,
       description: item.description || null,
       category: item.category || 'other',
+      rarity: item.rarity || 'common',
+      weight: item.weight || 0,
+      value_gp: item.value_gp || 0,
+      value_sp: item.value_sp || 0,
+      value_cp: item.value_cp || 0,
+      properties: item.properties || {},
       quantity: 1,
     }))
-    await supabaseAdmin.from('inventory_items').insert(items)
+    const { error } = await supabaseAdmin.from('inventory_items').insert(items)
+    if (error) console.error('Could not save loot:', error.message)
+  }
+
+  if (gs.currencyFound) {
+    const { gp = 0, sp = 0, cp = 0 } = gs.currencyFound
+    if (gp > 0 || sp > 0 || cp > 0) {
+      const { data: purse } = await supabaseAdmin
+        .from('campaign_currency')
+        .select('gp, sp, cp')
+        .eq('campaign_id', campaignId)
+        .maybeSingle()
+      await supabaseAdmin.from('campaign_currency').upsert(
+        {
+          campaign_id: campaignId,
+          gp: (purse?.gp ?? 0) + gp,
+          sp: (purse?.sp ?? 0) + sp,
+          cp: (purse?.cp ?? 0) + cp,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'campaign_id' },
+      )
+    }
   }
 
   if (gs.spellSlotUsed) {
@@ -738,6 +878,9 @@ async function processGameState(
       }
     }
 
+    // Hearing about a place ("known") does not move the player there.
+    const isHere = !loc.status || loc.status === 'visited' || loc.status === 'completed'
+    if (!isHere) resolvedLocationId = null
     if (resolvedLocationId) {
       await supabaseAdmin
         .from('campaigns')
@@ -803,33 +946,27 @@ async function processGameState(
     }
   }
 
-  if (gs.npcInteraction) {
-    const { data: npc } = await supabaseAdmin
-      .from('npcs')
-      .select('id, disposition')
-      .eq('campaign_id', campaignId)
-      .eq('name', gs.npcInteraction.npcName)
+  if (gs.npcMet || gs.npcInteraction) {
+    const { data: campaign } = await supabaseAdmin
+      .from('campaigns')
+      .select('current_location_id')
+      .eq('id', campaignId)
       .single()
+    const ctx = { campaignId, sessionId, locationId: campaign?.current_location_id ?? null }
 
-    if (npc) {
-      const { data: campaign } = await supabaseAdmin
-        .from('campaigns')
-        .select('current_location_id')
-        .eq('id', campaignId)
-        .single()
-
-      await supabaseAdmin.from('npc_interaction_logs').insert({
-        campaign_id: campaignId,
-        npc_id: npc.id,
-        session_id: sessionId || null,
-        location_id: campaign?.current_location_id || null,
-        interaction_type: gs.npcInteraction.type || 'conversation',
-        summary: gs.npcInteraction.summary,
-        sentiment: gs.npcInteraction.sentiment || null,
-        disposition_before: npc.disposition,
-        disposition_after: npc.disposition,
-      })
+    if (gs.npcMet) {
+      const created = await recordNpcMet(gs.npcMet, ctx)
+      if (created) generateNpcPortraitAsync(created)
     }
+    if (gs.npcInteraction) await recordNpcInteraction(gs.npcInteraction, ctx)
+  }
+
+  if (gs.storyThreads) {
+    const [{ data: campaign }, npcs] = await Promise.all([
+      supabaseAdmin.from('campaigns').select('world_day').eq('id', campaignId).single(),
+      loadNpcs(campaignId),
+    ])
+    await applyThreadUpdates(gs.storyThreads, { campaignId, sessionId, worldDay: campaign?.world_day ?? 1, npcs })
   }
 
   if (gs.travelStart) {
@@ -854,22 +991,6 @@ async function processGameState(
       from_location_id: fromResult.data?.id || null,
       to_location_id: toResult.data?.id || null,
     })
-  }
-
-  if (gs.npcMet && resolvedLocationId) {
-    const { data: npcRecord } = await supabaseAdmin
-      .from('npcs')
-      .select('id')
-      .eq('campaign_id', campaignId)
-      .eq('name', gs.npcMet.name)
-      .single()
-
-    if (npcRecord) {
-      await supabaseAdmin
-        .from('npcs')
-        .update({ location_id: resolvedLocationId })
-        .eq('id', npcRecord.id)
-    }
   }
 }
 

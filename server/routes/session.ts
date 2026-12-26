@@ -1,6 +1,9 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { resolveProvider, createCompletion } from '../lib/ai-provider'
+import { writeWithOptional } from '../lib/optional-columns'
+import { parseChronicle } from '../services/chronicle'
+import { closingExcerpt } from '../../src/lib/narrative'
 
 export const sessionRoutes = Router()
 
@@ -107,7 +110,8 @@ sessionRoutes.get('/:id/messages', async (req: Request, res: Response) => {
   res.json({ messages: data })
 })
 
-// POST /api/session/:id/summarize — generate a diary-style summary
+// POST /api/session/:id/summarize — end the session and write its diary entry.
+// The session ends even if the model fails; the recap then falls back to an excerpt.
 sessionRoutes.post('/:id/summarize', async (req: Request, res: Response) => {
   const { id } = req.params
   const { campaign_id, character_name, user_id } = req.body
@@ -129,7 +133,7 @@ sessionRoutes.post('/:id/summarize', async (req: Request, res: Response) => {
     .map((m: { role: string; content: string }) => `${m.role === 'user' ? 'PLAYER' : 'DM'}: ${m.content}`)
     .join('\n\n')
 
-  const raw = await createCompletion({
+  const complete = () => createCompletion({
     provider,
     maxTokens: 1024,
     messages: [
@@ -139,27 +143,55 @@ sessionRoutes.post('/:id/summarize', async (req: Request, res: Response) => {
 
 1. Write a short, evocative title (3-7 words) that captures the essence of this session — like a chapter name in a novel. Examples: "The Goblin's Bargain", "Shadows Over Cragmaw", "A Deal in Firelight". Output this on the FIRST line prefixed with "TITLE: ".
 
-2. Then write a first-person diary entry (2-4 paragraphs) that captures the key events, encounters, discoveries, and emotional moments. Write in an evocative, atmospheric style — as if the character is reflecting on the day's events by candlelight. Include specific details from the session. Do not include a date header or "Dear Diary" — start directly with the narrative.
+2. Then write a first-person diary entry (2-4 paragraphs) that captures the key events, encounters, discoveries, and emotional moments. Write in an evocative, atmospheric style — as if the character is reflecting on the day's events by candlelight. Include specific details from the session. Do not include a date header or "Dear Diary", start directly with the narrative. Write plain prose without Markdown.
+
+3. After the diary entry, add two lines for the next time the player opens the game:
+"RECAP: " followed by exactly two short sentences in second person ("You ...") about where the session stopped and what the character had planned. Only facts from the transcript that the character knows.
+"QUESTION: " followed by one short open question about what the character does next. No new events, people or hints.
+
+Use the same language as the DM in the transcript.
 
 SESSION TRANSCRIPT:
 ${transcript}`,
       },
     ],
   })
-  const titleMatch = raw.match(/^TITLE:\s*(.+)/m)
-  const title = titleMatch ? titleMatch[1].trim().replace(/^["']|["']$/g, '') : 'Untitled Session'
-  const summary = raw.replace(/^TITLE:\s*.+\n+/m, '').trim()
-
-  await supabaseAdmin
-    .from('sessions')
-    .update({ summary, title, ended_at: new Date().toISOString() })
-    .eq('id', id)
-
-  if (campaign_id) {
-    await supabaseAdmin
-      .from('campaign_memories')
-      .insert({ campaign_id, session_id: id, content: `Session summary: ${summary.slice(0, 500)}` })
+  let chronicle: ReturnType<typeof parseChronicle> | null = null
+  try {
+    chronicle = parseChronicle(await complete())
+  } catch (err) {
+    console.error('Could not write diary entry:', err instanceof Error ? err.message : err)
   }
 
-  res.json({ summary, title })
+  const lastReply = [...msgs].reverse().find((m: { role: string }) => m.role === 'assistant')
+  const recap = chronicle?.recap ?? closingExcerpt(chronicle?.summary ?? lastReply?.content)
+
+  const { error } = await writeWithOptional(
+    {
+      ended_at: new Date().toISOString(),
+      // Never replace an existing entry with nothing.
+      ...(chronicle?.summary && { summary: chronicle.summary, title: chronicle.title }),
+    },
+    { recap, open_question: chronicle?.question ?? null },
+    (row) => supabaseAdmin.from('sessions').update(row).eq('id', id),
+  )
+  if (error) {
+    res.status(500).json({ error: error.message })
+    return
+  }
+
+  if (campaign_id && chronicle?.summary) {
+    const content = `Session summary: ${chronicle.summary.slice(0, 500)}`
+    // A session that is reopened and ended again keeps one summary memory.
+    const { data: earlier } = await supabaseAdmin
+      .from('campaign_memories')
+      .select('id, content')
+      .eq('campaign_id', campaign_id)
+      .eq('session_id', id)
+    const existing = (earlier ?? []).find((m: { content: string }) => m.content.startsWith('Session summary: '))
+    if (existing) await supabaseAdmin.from('campaign_memories').update({ content }).eq('id', existing.id)
+    else await supabaseAdmin.from('campaign_memories').insert({ campaign_id, session_id: id, content })
+  }
+
+  res.json({ summary: chronicle?.summary ?? null, title: chronicle?.title ?? null, recap })
 })
