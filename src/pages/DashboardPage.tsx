@@ -1,93 +1,113 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Plus, ScrollText } from 'lucide-react'
-import { useCampaignStore } from '@/stores/campaignStore'
-import { CampaignCard } from '@/components/campaign/CampaignCard'
+import { Link, useNavigate } from 'react-router-dom'
+import { BookOpen, Plus } from 'lucide-react'
+import { BookCover } from '@/components/campaign/BookCover'
+import { LatestCampaign } from '@/components/campaign/LatestCampaign'
 import { OnboardingWizard } from '@/components/onboarding/OnboardingWizard'
-import { EditCampaignModal } from '@/components/campaign/EditCampaignModal'
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Button } from '@/components/ui/Button'
-import { EmptyState } from '@/components/ui/EmptyState'
-import { SkeletonCampaignGrid } from '@/components/ui/Skeleton'
+import { BookDivider } from '@/components/ui/Ornament'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { useTr } from '@/lib/i18n'
+import { byLastPlayed, resolveMoment, type Moment } from '@/lib/moment'
+import { loadMoment } from '@/lib/moments'
+import { useCampaignStore } from '@/stores/campaignStore'
 import type { Campaign } from '@/types/database'
 
+export interface CampaignMoment {
+  campaign: Campaign
+  moment: Moment
+  /** The history could not be read, so nothing is claimed about it. */
+  unknown: boolean
+}
+
+const describe = async (campaign: Campaign): Promise<CampaignMoment> => {
+  try {
+    return { campaign, moment: (await loadMoment(campaign)).moment, unknown: false }
+  } catch {
+    return { campaign, moment: resolveMoment({ campaign, sessions: [], latestMessages: [] }), unknown: true }
+  }
+}
+
 export function DashboardPage() {
+  const tr = useTr()
   const navigate = useNavigate()
-  const { campaigns, loading, fetchCampaigns, deleteCampaign } = useCampaignStore()
-  const [showCreate, setShowCreate] = useState(false)
-  const [editTarget, setEditTarget] = useState<Campaign | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
+  const { campaigns, error, fetchCampaigns } = useCampaignStore()
+  const [items, setItems] = useState<CampaignMoment[] | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [fetched, setFetched] = useState(false)
 
   useEffect(() => {
-    fetchCampaigns()
+    void fetchCampaigns().then(() => setFetched(true))
   }, [fetchCampaigns])
 
-  const handleDelete = async () => {
-    if (deleteTarget) {
-      await deleteCampaign(deleteTarget)
-      setDeleteTarget(null)
-    }
-  }
+  useEffect(() => {
+    if (!fetched) return
+    let current = true
+    void Promise.all(campaigns.map(describe)).then((list) => {
+      if (current) setItems(list.sort(byLastPlayed))
+    })
+    return () => { current = false }
+  }, [campaigns, fetched])
+
+  const create = (
+    <Button variant="outline" onClick={() => setCreating(true)} icon={<Plus className="h-4 w-4" aria-hidden="true" />}>
+      {tr('Skapa kampanj', 'Create campaign')}
+    </Button>
+  )
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      <div className="mb-8 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-display font-bold text-parchment">Your Campaigns</h1>
-          <p className="text-sm text-stone font-body">Choose your adventure or forge a new tale</p>
+    <div className="pb-16">
+      {error ? (
+        <div role="alert" className="mx-auto max-w-6xl space-y-4 px-5 py-16">
+          <h1 className="font-display text-3xl text-parchment">{tr('Dina kampanjer kunde inte hämtas', 'Your campaigns could not be loaded')}</h1>
+          <p className="text-stone">{tr('De finns kvar. Kontrollera anslutningen och försök igen.', 'They are still there. Check your connection and try again.')}</p>
+          <Button onClick={() => void fetchCampaigns()}>{tr('Försök igen', 'Try again')}</Button>
         </div>
-        <Button onClick={() => setShowCreate(true)} icon={<Plus className="h-4 w-4" />}>
-          New Campaign
-        </Button>
-      </div>
-
-      {loading ? (
-        <SkeletonCampaignGrid />
-      ) : campaigns.length === 0 ? (
-        <EmptyState
-          icon={<ScrollText className="h-12 w-12" />}
-          title="Ingen saga har börjat ännu"
-          description="Skapa din första kampanj och låt äventyret ta form."
-          cta="Börja en ny kampanj"
-          onAction={() => setShowCreate(true)}
-        />
+      ) : !items ? (
+        <div className="mx-auto max-w-6xl space-y-4 px-5 py-16" role="status" aria-label={tr('Laddar', 'Loading')}>
+          <Skeleton className="h-10 w-2/3" />
+          <Skeleton className="h-5 w-1/3" />
+          <Skeleton className="h-24 w-full max-w-xl" />
+        </div>
+      ) : items.length === 0 ? (
+        <section className="mx-auto max-w-2xl px-5 py-20 text-center md:py-28">
+          <BookOpen className="mx-auto h-12 w-12 text-gold" strokeWidth={1} aria-hidden="true" />
+          <h1 className="mt-6 font-display text-4xl leading-tight text-parchment">{tr('Din första bok är tom', 'Your first book is empty')}</h1>
+          <p className="mx-auto mt-3 max-w-md font-body text-xl text-parchment-dark">
+            {tr('Välj en värld och en karaktär, så börjar berättelsen.', 'Choose a world and a character, and the story begins.')}
+          </p>
+          <Button size="lg" className="mt-8" onClick={() => setCreating(true)}>{tr('Skapa din första kampanj', 'Create your first campaign')}</Button>
+        </section>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {campaigns.map((campaign) => (
-            <CampaignCard
-              key={campaign.id}
-              campaign={campaign}
-              onEdit={setEditTarget}
-              onDelete={setDeleteTarget}
-            />
-          ))}
-        </div>
+        <>
+          <LatestCampaign item={items[0]} />
+          <section className="mx-auto max-w-6xl px-5 pt-10" aria-labelledby="other-campaigns">
+            <BookDivider className="mb-8" />
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <h2 id="other-campaigns" className="font-display text-2xl text-parchment">
+                {items.length > 1 ? tr('Fler böcker', 'More books') : tr('Börja en ny bok', 'Start a new book')}
+              </h2>
+              {create}
+            </div>
+            {items.length > 1 && (
+              <ul className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 lg:grid-cols-5">
+                {items.slice(1).map((item) => <li key={item.campaign.id}><BookCover item={item} /></li>)}
+              </ul>
+            )}
+          </section>
+        </>
       )}
 
-      {showCreate && (
+      <p className="mx-auto max-w-6xl px-5 pt-12 text-sm text-stone">
+        <Link to="/rulebooks" className="rounded-sm underline underline-offset-4 hover:text-parchment focus-ring">{tr('Dina regelböcker', 'Your rulebooks')}</Link>
+      </p>
+
+      {creating && (
         <OnboardingWizard
-          onComplete={(id) => { setShowCreate(false); navigate(`/campaign/${id}`) }}
-          onClose={() => setShowCreate(false)}
+          onComplete={(id) => { setCreating(false); navigate(`/campaign/${id}`) }}
+          onClose={() => setCreating(false)}
         />
       )}
-
-      {editTarget && (
-        <EditCampaignModal
-          open={!!editTarget}
-          campaign={editTarget}
-          onClose={() => setEditTarget(null)}
-        />
-      )}
-
-      <ConfirmDialog
-        open={!!deleteTarget}
-        title="Abandon Campaign"
-        message="This campaign and all its data (sessions, NPCs, quests, inventory) will be permanently lost. This cannot be undone."
-        confirmLabel="Abandon Forever"
-        danger
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteTarget(null)}
-      />
     </div>
   )
 }
