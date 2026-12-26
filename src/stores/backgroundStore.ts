@@ -16,6 +16,7 @@ export const BACKGROUNDS: BackgroundOption[] = [
   { id: 'valley', label: 'Valley', src: '/bg-5.webp' },
   { id: 'hilltop', label: 'Hilltop Chapel', src: '/bg-6.jpg' },
   { id: 'crystal-castle', label: 'Crystal Castle', src: '/bg-7.webp' },
+  { id: 'auto', label: 'Automatic', src: '' },
   { id: 'none', label: 'None', src: '' },
 ]
 
@@ -28,13 +29,21 @@ interface BackgroundState {
 export const useBackgroundStore = create<BackgroundState>()(
   persist(
     (set) => ({
-      backgroundId: 'village',
-      backgroundSrc: '/bg-village.jpg',
+      backgroundId: 'auto',
+      backgroundSrc: '',
       setBackground: (id) => {
         const bg = BACKGROUNDS.find((b) => b.id === id)
         set({ backgroundId: id, backgroundSrc: bg?.src ?? '' })
       },
     }),
-    { name: 'grimoire-background' },
+    {
+      name: 'grimoire-background',
+      version: 1,
+      // Village used to be the default rather than a choice.
+      migrate: (saved) => {
+        const state = saved as BackgroundState
+        return state.backgroundId === 'village' ? { ...state, backgroundId: 'auto', backgroundSrc: '' } : state
+      },
+    },
   ),
 )

@@ -6,16 +6,17 @@ import { createSidekick, levelUpSidekick } from '@/lib/api'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SkeletonList } from '@/components/ui/Skeleton'
 import type { Sidekick, SidekickKit, SidekickStats } from '@/types/database'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   campaignId: string
   partyLevel?: number
 }
 
-const kitConfig: Record<SidekickKit, { label: string; icon: typeof Swords }> = {
-  warrior: { label: 'Warrior', icon: Swords },
-  expert: { label: 'Expert', icon: Search },
-  spellcaster: { label: 'Spellcaster', icon: Wand2 },
+const kitConfig: Record<SidekickKit, { label: [sv: string, en: string]; icon: typeof Swords }> = {
+  warrior: { label: ['Krigare', 'Warrior'], icon: Swords },
+  expert: { label: ['Expert', 'Expert'], icon: Search },
+  spellcaster: { label: ['Besvärjare', 'Spellcaster'], icon: Wand2 },
 }
 
 const STAT_KEYS: (keyof SidekickStats)[] = ['str', 'dex', 'con', 'int', 'wis', 'cha']
@@ -28,6 +29,7 @@ const emptyForm = {
 }
 
 export function SidekickTab({ campaignId, partyLevel = 1 }: Props) {
+  const tr = useTr()
   const { rows: sidekicks, loading } = useRealtimeTable<Sidekick>({ table: 'sidekicks', campaignId })
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ ...emptyForm, level: partyLevel })
@@ -46,7 +48,7 @@ export function SidekickTab({ campaignId, partyLevel = 1 }: Props) {
       setForm({ ...emptyForm, level: partyLevel })
       setShowForm(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create sidekick')
+      setError(err instanceof Error ? err.message : tr('Följeslagaren kunde inte skapas', 'The companion could not be created'))
     }
     setSaving(false)
   }
@@ -73,29 +75,29 @@ export function SidekickTab({ campaignId, partyLevel = 1 }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-gray-500">{sidekicks.length} Sidekicks</h3>
+        <h3 className="text-sm font-medium text-gray-500">{sidekicks.length} {tr('Följeslagare', 'Companions')}</h3>
         <button
           onClick={() => setShowForm(!showForm)}
           className="inline-flex items-center gap-1 rounded-lg bg-gold/10 px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/20 transition-colors"
         >
           {showForm ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-          {showForm ? 'Cancel' : 'Add Sidekick'}
+          {showForm ? tr('Avbryt', 'Cancel') : tr('Lägg till', 'Add')}
         </button>
       </div>
 
       {showForm && (
         <form onSubmit={handleAdd} className="space-y-3 rounded-xl border border-navy bg-dark-navy p-4">
           <div className="grid grid-cols-2 gap-3">
-            <input className={inputClass} placeholder="Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            <input className={inputClass} placeholder={tr('Namn', 'Name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
             <select className={inputClass} value={form.kit} onChange={(e) => setForm({ ...form, kit: e.target.value as SidekickKit })}>
               {(Object.keys(kitConfig) as SidekickKit[]).map((k) => (
-                <option key={k} value={k}>{kitConfig[k].label}</option>
+                <option key={k} value={k}>{tr(kitConfig[k].label[0], kitConfig[k].label[1])}</option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="mb-1 block text-[10px] uppercase tracking-wider text-gray-500">Level</label>
+            <label className="mb-1 block text-xs uppercase tracking-wider text-gray-500">{tr('Nivå', 'Level')}</label>
             <input
               type="number"
               min={1}
@@ -107,11 +109,11 @@ export function SidekickTab({ campaignId, partyLevel = 1 }: Props) {
           </div>
 
           <div>
-            <label className="mb-1 block text-[10px] uppercase tracking-wider text-gray-500">Ability Scores</label>
+            <label className="mb-1 block text-xs uppercase tracking-wider text-gray-500">{tr('Egenskaper', 'Ability scores')}</label>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {STAT_KEYS.map((stat) => (
                 <div key={stat}>
-                  <label className="mb-0.5 block text-center text-[9px] uppercase text-gray-600">{stat}</label>
+                  <label className="mb-0.5 block text-center text-xs uppercase text-gray-600">{stat}</label>
                   <input
                     type="number"
                     min={1}
@@ -128,7 +130,7 @@ export function SidekickTab({ campaignId, partyLevel = 1 }: Props) {
           {error && <p className="text-xs text-red-400">{error}</p>}
 
           <button type="submit" disabled={saving} className="rounded-lg bg-gold px-4 py-2 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors disabled:opacity-50">
-            {saving ? 'Adding...' : 'Add'}
+            {saving ? tr('Lägger till', 'Adding') : tr('Lägg till', 'Add')}
           </button>
         </form>
       )}
@@ -136,9 +138,9 @@ export function SidekickTab({ campaignId, partyLevel = 1 }: Props) {
       {sidekicks.length === 0 ? (
         <EmptyState
           icon={<Swords className="h-10 w-10" />}
-          title="No Sidekicks"
-          description="Companions built with Tasha's Cauldron of Everything sidekick rules will appear here."
-          cta="Add First Sidekick"
+          title={tr('Inga följeslagare', 'No companions')}
+          description={tr('Följeslagare enligt sidekick-reglerna i Tasha\'s Cauldron of Everything visas här.', 'Companions built with the sidekick rules in Tasha\'s Cauldron of Everything appear here.')}
+          cta={tr('Lägg till följeslagare', 'Add a companion')}
           onAction={() => setShowForm(true)}
         />
       ) : (
@@ -169,6 +171,7 @@ function SidekickCard({
   onDelete: (s: Sidekick) => void
   onLevelUp: (s: Sidekick) => void
 }) {
+  const tr = useTr()
   const { label, icon: KitIcon } = kitConfig[sidekick.kit]
   const hpPercent = sidekick.max_hp > 0 ? Math.max(0, Math.min(100, (sidekick.current_hp / sidekick.max_hp) * 100)) : 0
   const hpColor = hpPercent > 50 ? 'bg-green-500' : hpPercent > 25 ? 'bg-yellow-500' : 'bg-red-500'
@@ -177,32 +180,32 @@ function SidekickCard({
     <div className={`group rounded-xl border border-navy bg-dark-navy p-4 transition-all hover:border-gold/20 hover:shadow-card-hover ${!sidekick.is_active ? 'opacity-50' : ''}`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 min-w-0">
-          <KitIcon className="h-4 w-4 shrink-0 text-gold/70" />
+          <KitIcon className="h-4 w-4 shrink-0 text-gold" />
           <span className="font-medium text-parchment truncate">{sidekick.name}</span>
-          {!sidekick.is_active && <span className="shrink-0 text-[10px] text-gray-500">(dismissed)</span>}
+          {!sidekick.is_active && <span className="shrink-0 text-xs text-gray-500">{tr('(inte med just nu)', '(dismissed)')}</span>}
         </div>
         <div className="flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button onClick={() => onLevelUp(sidekick)} className="rounded p-1.5 text-gray-600 hover:bg-navy hover:text-gold" title="Level up">
+          <button onClick={() => onLevelUp(sidekick)} className="rounded p-1.5 text-gray-600 hover:bg-navy hover:text-gold" title={tr('Höj nivå', 'Level up')}>
             <ArrowUpCircle className="h-3.5 w-3.5" />
           </button>
-          <button onClick={() => onToggleActive(sidekick)} className="rounded p-1.5 text-gray-600 hover:bg-navy" title={sidekick.is_active ? 'Dismiss' : 'Recall'}>
+          <button onClick={() => onToggleActive(sidekick)} className="rounded p-1.5 text-gray-600 hover:bg-navy" title={sidekick.is_active ? tr('Skicka iväg', 'Dismiss') : tr('Kalla tillbaka', 'Recall')}>
             {sidekick.is_active ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
           </button>
-          <button onClick={() => onDelete(sidekick)} className="rounded p-1.5 text-red-500/60 hover:bg-red-500/10 hover:text-red-400" title="Delete sidekick">
+          <button onClick={() => onDelete(sidekick)} className="rounded p-1.5 text-red-500/60 hover:bg-red-500/10 hover:text-red-400" title={tr('Ta bort följeslagaren', 'Delete companion')}>
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
       <div className="mt-0.5 text-xs text-gray-500">
-        Level {sidekick.level} {label} · PB +{sidekick.proficiency_bonus}
+        {tr('Nivå', 'Level')} {sidekick.level} {label} · PB +{sidekick.proficiency_bonus}
       </div>
 
       <div className="mt-3">
         <div className="mb-1 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Heart className="h-3 w-3 text-red-400" />
-            <span className="text-[10px] uppercase tracking-wider text-gray-500">HP</span>
+            <span className="text-xs uppercase tracking-wider text-gray-500">{tr('HP', 'HP')}</span>
           </div>
           <span className="text-xs font-bold text-parchment">{sidekick.current_hp}/{sidekick.max_hp}</span>
         </div>
@@ -213,7 +216,7 @@ function SidekickCard({
 
       <div className="mt-3 flex items-center gap-1.5 text-xs text-gray-500">
         <Shield className="h-3 w-3 text-blue-400" />
-        AC {sidekick.ac}
+        {tr('AC', 'AC')} {sidekick.ac}
       </div>
     </div>
   )

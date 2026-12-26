@@ -6,6 +6,8 @@ import {
 } from 'lucide-react'
 import type { Condition } from '@/types/combat'
 import { CONDITION_DATA } from '@/lib/conditions'
+import { useTr } from '@/lib/i18n'
+import { conditionLabel } from '@/lib/labels'
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   'eye-off': EyeOff,
@@ -33,6 +35,7 @@ interface Props {
 }
 
 export function ConditionBadge({ condition, onRemove, size = 'sm' }: Props) {
+  const tr = useTr()
   const [showTooltip, setShowTooltip] = useState(false)
   const data = CONDITION_DATA[condition]
   if (!data) return null
@@ -43,17 +46,17 @@ export function ConditionBadge({ condition, onRemove, size = 'sm' }: Props) {
   return (
     <div className="relative inline-flex">
       <span
-        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${data.color} cursor-default`}
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium capitalize ${data.color} cursor-default`}
         onMouseEnter={() => setShowTooltip(true)}
         onMouseLeave={() => setShowTooltip(false)}
       >
         {Icon && <Icon className={iconSize} />}
-        {condition}
+        {conditionLabel(condition, tr)}
         {onRemove && (
           <button
             onClick={(e) => { e.stopPropagation(); onRemove() }}
             className="ml-0.5 rounded-full p-0.5 hover:bg-white/10 transition-colors focus-ring"
-            aria-label={`Ta bort ${condition}`}
+            aria-label={`${tr('Ta bort', 'Remove')} ${conditionLabel(condition, tr)}`}
           >
             <X className="h-2.5 w-2.5" aria-hidden="true" />
           </button>
@@ -62,11 +65,11 @@ export function ConditionBadge({ condition, onRemove, size = 'sm' }: Props) {
 
       {showTooltip && (
         <div className="absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 rounded-lg border border-navy bg-dark-navy p-3 shadow-xl" style={{ width: '220px' }}>
-          <div className="mb-1.5 text-xs font-bold capitalize text-parchment">{condition}</div>
-          <p className="mb-2 text-[10px] leading-relaxed text-gray-400">{data.description}</p>
+          <div className="mb-1.5 text-xs font-bold capitalize text-parchment">{conditionLabel(condition, tr)}</div>
+          <p className="mb-2 text-xs leading-relaxed text-gray-400">{data.description}</p>
           <ul className="space-y-0.5">
             {data.effects.map((effect, i) => (
-              <li key={i} className="text-[10px] text-gray-500">
+              <li key={i} className="text-xs text-gray-500">
                 • {effect}
               </li>
             ))}

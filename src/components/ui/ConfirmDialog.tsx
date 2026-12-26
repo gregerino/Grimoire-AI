@@ -1,6 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
 import { Modal } from './Modal'
 import { Button } from './Button'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   open: boolean
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', danger, onConfirm, onCancel }: Props) {
+  const tr = useTr()
   return (
     <Modal
       open={open}
@@ -22,7 +24,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', 
       footer={
         <>
           <Button variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
+            {tr('Avbryt', 'Cancel')}
           </Button>
           <Button
             variant={danger ? 'danger' : 'primary'}

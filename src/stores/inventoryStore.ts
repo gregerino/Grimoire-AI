@@ -24,25 +24,15 @@ export const useInventoryStore = create<InventoryState>((set, get) => ({
       .from('campaign_currency')
       .select('*')
       .eq('campaign_id', campaignId)
-      .single()
-
-    if (data) {
-      set({ currency: data })
-    } else {
-      const { data: created } = await supabase
-        .from('campaign_currency')
-        .insert({ campaign_id: campaignId })
-        .select()
-        .single()
-      set({ currency: created })
-    }
+      .maybeSingle()
+    // Looking at an empty purse must not create a row. updateCurrency does.
+    set({ currency: data ?? { id: '', campaign_id: campaignId, gp: 0, sp: 0, cp: 0, updated_at: '' } })
   },
 
   updateCurrency: async (campaignId, gp, sp, cp) => {
     const { data } = await supabase
       .from('campaign_currency')
-      .update({ gp, sp, cp, updated_at: new Date().toISOString() })
-      .eq('campaign_id', campaignId)
+      .upsert({ campaign_id: campaignId, gp, sp, cp, updated_at: new Date().toISOString() }, { onConflict: 'campaign_id' })
       .select()
       .single()
     if (data) set({ currency: data })

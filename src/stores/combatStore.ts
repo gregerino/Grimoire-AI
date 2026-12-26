@@ -1,7 +1,22 @@
 import { create } from 'zustand'
 import type { Combatant, Condition, DeathSaves, DeathSaveOutcome } from '@/types/combat'
 
+const storageKey = (campaignId: string) => `grimoire-combat:${campaignId}`
+
+type SavedCombat = Pick<CombatState, 'inCombat' | 'round' | 'initiativeOrder' | 'currentTurnIndex' | 'deathSaves'>
+
+const NO_COMBAT: SavedCombat = {
+  inCombat: false,
+  round: 1,
+  initiativeOrder: [],
+  currentTurnIndex: 0,
+  deathSaves: { successes: 0, failures: 0 },
+}
+
 interface CombatState {
+  campaignId: string | null
+  /** Shows this campaign's fight, including one that was running before a reload. */
+  openCampaign: (campaignId: string) => void
   inCombat: boolean
   round: number
   initiativeOrder: Combatant[]
@@ -40,11 +55,17 @@ function buildEnemyId(name: string, index: number, allNames: string[]): string {
 }
 
 export const useCombatStore = create<CombatState>((set, get) => ({
-  inCombat: false,
-  round: 1,
-  initiativeOrder: [],
-  currentTurnIndex: 0,
-  deathSaves: { successes: 0, failures: 0 },
+  ...NO_COMBAT,
+  campaignId: null,
+
+  openCampaign: (campaignId) => {
+    if (get().campaignId === campaignId) return
+    let saved = NO_COMBAT
+    try {
+      saved = { ...NO_COMBAT, ...JSON.parse(localStorage.getItem(storageKey(campaignId)) ?? '{}') }
+    } catch { /* unreadable: start without a fight */ }
+    set({ ...saved, campaignId })
+  },
 
   startCombat: (enemies, player) => {
     const allEnemyNames = enemies.map((e) => e.name)
@@ -212,3 +233,16 @@ export const useCombatStore = create<CombatState>((set, get) => ({
     return initiativeOrder[currentTurnIndex] ?? null
   },
 }))
+
+useCombatStore.subscribe((state) => {
+  if (!state.campaignId) return
+  const { inCombat, round, initiativeOrder, currentTurnIndex, deathSaves } = state
+  try {
+    if (inCombat) {
+      const saved: SavedCombat = { inCombat, round, initiativeOrder, currentTurnIndex, deathSaves }
+      localStorage.setItem(storageKey(state.campaignId), JSON.stringify(saved))
+    } else {
+      localStorage.removeItem(storageKey(state.campaignId))
+    }
+  } catch { /* storage full or blocked: the fight still works until reload */ }
+})

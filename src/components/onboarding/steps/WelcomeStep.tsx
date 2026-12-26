@@ -1,12 +1,14 @@
 import { motion } from 'framer-motion'
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   onNext: () => void
 }
 
 export function WelcomeStep({ onNext }: Props) {
+  const tr = useTr()
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -32,7 +34,7 @@ export function WelcomeStep({ onNext }: Props) {
         transition={{ delay: 0.4, duration: 0.5 }}
         className="font-display text-4xl font-bold text-parchment mb-4"
       >
-        Välkommen, äventyrare
+        {tr('Välkommen, äventyrare', 'Welcome, adventurer')}
       </motion.h1>
 
       <motion.p
@@ -41,7 +43,7 @@ export function WelcomeStep({ onNext }: Props) {
         transition={{ delay: 0.6, duration: 0.5 }}
         className="font-body text-xl text-parchment-dark mb-3 max-w-md"
       >
-        Din saga börjar här.
+        {tr('Din saga börjar här.', 'Your story begins here.')}
       </motion.p>
 
       <motion.p
@@ -50,9 +52,7 @@ export function WelcomeStep({ onNext }: Props) {
         transition={{ delay: 0.75, duration: 0.5 }}
         className="font-body text-base text-stone mb-12 max-w-lg leading-relaxed"
       >
-        Grimoire är din AI-drivna spelledare för solo-rollspel.
-        Skapa en kampanj, ladda dina regelböcker och låt historien ta form
-        — med varje val du gör.
+        {tr('Grimoire är spelledare när du spelar rollspel på egen hand. Skapa en kampanj, ladda upp dina regelböcker och börja spela.', 'Grimoire is your DM when you play on your own. Create a campaign, upload your rulebooks and start playing.')}
       </motion.p>
 
       <motion.div
@@ -61,7 +61,7 @@ export function WelcomeStep({ onNext }: Props) {
         transition={{ delay: 0.9, duration: 0.5 }}
       >
         <Button size="lg" onClick={onNext} className="px-10 text-base">
-          Börja mitt äventyr
+          {tr('Börja', 'Begin')}
         </Button>
       </motion.div>
     </motion.div>

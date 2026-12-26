@@ -29,7 +29,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Grimoire',
-    backgroundColor: '#0F1629',
+    backgroundColor: '#101216',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,

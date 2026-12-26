@@ -9,21 +9,13 @@ import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { useInventoryStore, calculateTotalWeight, totalValueInGp } from '@/stores/inventoryStore'
 import { SkeletonList } from '@/components/ui/Skeleton'
 import type { InventoryItem, ItemCategory, ItemRarity } from '@/types/database'
+import { useTr } from '@/lib/i18n'
+import { ItemIcon, itemCategoryLabel, rarityLabel } from '@/lib/labels'
 
 interface Props {
   campaignId: string
 }
 
-const categoryIcons: Record<string, string> = {
-  weapon: '⚔️',
-  armor: '🛡️',
-  potion: '🧪',
-  scroll: '📜',
-  gear: '⚙️',
-  treasure: '💎',
-  tool: '🔧',
-  other: '📦',
-}
 
 const categoryOrder: ItemCategory[] = ['weapon', 'armor', 'potion', 'scroll', 'gear', 'tool', 'treasure', 'other']
 
@@ -35,13 +27,6 @@ const rarityColors: Record<ItemRarity, string> = {
   legendary: 'text-amber-400 bg-amber-500/10',
 }
 
-const rarityLabels: Record<ItemRarity, string> = {
-  common: 'Common',
-  uncommon: 'Uncommon',
-  rare: 'Rare',
-  very_rare: 'Very Rare',
-  legendary: 'Legendary',
-}
 
 
 
@@ -58,6 +43,7 @@ const defaultForm = {
 }
 
 export function InventoryTab({ campaignId }: Props) {
+  const tr = useTr()
   const { rows: items, loading } = useRealtimeTable<InventoryItem>({ table: 'inventory_items', campaignId })
   const { currency, fetchCurrency, reorderItems } = useInventoryStore()
   const [showForm, setShowForm] = useState(false)
@@ -156,10 +142,10 @@ export function InventoryTab({ campaignId }: Props) {
       {/* Header with stats */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <h3 className="text-sm font-medium text-gray-500">{items.length} items</h3>
-          <span className="flex items-center gap-1 text-[10px] text-gray-500">
+          <h3 className="text-sm font-medium text-gray-500">{items.length} {tr('föremål', 'items')}</h3>
+          <span className="flex items-center gap-1 text-xs text-gray-500">
             <Weight className="h-2.5 w-2.5" />
-            {totalWeight.toFixed(1)} lbs
+            {totalWeight.toFixed(1)} {tr('lbs', 'lbs')}
           </span>
         </div>
         <button
@@ -167,7 +153,7 @@ export function InventoryTab({ campaignId }: Props) {
           className="inline-flex items-center gap-1 rounded-lg bg-gold/10 px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/20 transition-colors"
         >
           {showForm ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-          {showForm ? 'Cancel' : 'Add Item'}
+          {showForm ? tr('Avbryt', 'Cancel') : tr('Lägg till', 'Add')}
         </button>
       </div>
 
@@ -178,10 +164,10 @@ export function InventoryTab({ campaignId }: Props) {
           <div className="flex items-center gap-3 text-xs">
             <span className="text-yellow-400 font-medium">{currency.gp} GP</span>
             <span className="text-gray-400">{currency.sp} SP</span>
-            <span className="text-amber-700">{currency.cp} CP</span>
+            <span className="text-gray-400">{currency.cp} CP</span>
           </div>
-          <span className="ml-auto text-[10px] text-gray-600">
-            {totalValueInGp(currency).toFixed(1)} GP total
+          <span className="ml-auto text-xs text-gray-600">
+            {totalValueInGp(currency).toFixed(1)} {tr('GP totalt', 'GP total')}
           </span>
         </div>
       )}
@@ -192,7 +178,7 @@ export function InventoryTab({ campaignId }: Props) {
           <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-600" />
           <input
             className="w-full rounded-lg border border-navy bg-dark-navy pl-9 pr-3 py-2 text-xs text-parchment placeholder-gray-600 outline-none focus:border-gold/40 transition-colors"
-            placeholder="Search items..."
+            placeholder={tr('Sök föremål', 'Search items')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -202,42 +188,42 @@ export function InventoryTab({ campaignId }: Props) {
       {/* Add item form */}
       {showForm && (
         <form onSubmit={handleAdd} className="space-y-3 rounded-xl border border-navy bg-dark-navy p-4">
-          <input className={inputClass} placeholder="Item name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          <textarea className={inputClass + ' resize-none'} rows={2} placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <input className={inputClass} placeholder={tr('Föremålets namn', 'Item name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <textarea className={inputClass + ' resize-none'} rows={2} placeholder={tr('Beskrivning', 'Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           <div className="grid grid-cols-2 gap-3">
             <select className={inputClass} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ItemCategory })}>
               {categoryOrder.map((cat) => (
-                <option key={cat} value={cat}>{categoryIcons[cat]} {cat.charAt(0).toUpperCase() + cat.slice(1)}</option>
+                <option key={cat} value={cat}>{itemCategoryLabel(cat, tr)}</option>
               ))}
             </select>
             <select className={inputClass} value={form.rarity} onChange={(e) => setForm({ ...form, rarity: e.target.value as ItemRarity })}>
-              <option value="common">Common</option>
-              <option value="uncommon">Uncommon</option>
-              <option value="rare">Rare</option>
-              <option value="very_rare">Very Rare</option>
-              <option value="legendary">Legendary</option>
+              <option value="common">{tr('Vanlig', 'Common')}</option>
+              <option value="uncommon">{tr('Ovanlig', 'Uncommon')}</option>
+              <option value="rare">{tr('Sällsynt', 'Rare')}</option>
+              <option value="very_rare">{tr('Mycket sällsynt', 'Very rare')}</option>
+              <option value="legendary">{tr('Legendarisk', 'Legendary')}</option>
             </select>
           </div>
           <div className="grid grid-cols-4 gap-3">
             <div>
-              <label className="mb-1 block text-[10px] text-gray-500">Qty</label>
+              <label className="mb-1 block text-xs text-gray-500">{tr('Antal', 'Quantity')}</label>
               <input type="number" min={1} className={inputClass} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })} />
             </div>
             <div>
-              <label className="mb-1 block text-[10px] text-gray-500">Weight (lbs)</label>
+              <label className="mb-1 block text-xs text-gray-500">{tr('Vikt (lbs)', 'Weight (lbs)')}</label>
               <input type="number" min={0} step={0.1} className={inputClass} value={form.weight} onChange={(e) => setForm({ ...form, weight: Number(e.target.value) })} />
             </div>
             <div>
-              <label className="mb-1 block text-[10px] text-gray-500">GP</label>
+              <label className="mb-1 block text-xs text-gray-500">GP</label>
               <input type="number" min={0} className={inputClass} value={form.value_gp} onChange={(e) => setForm({ ...form, value_gp: Number(e.target.value) })} />
             </div>
             <div>
-              <label className="mb-1 block text-[10px] text-gray-500">SP</label>
+              <label className="mb-1 block text-xs text-gray-500">SP</label>
               <input type="number" min={0} className={inputClass} value={form.value_sp} onChange={(e) => setForm({ ...form, value_sp: Number(e.target.value) })} />
             </div>
           </div>
           <div className="flex justify-end">
-            <button type="submit" className="rounded-lg bg-gold px-4 py-2 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors">Add</button>
+            <button type="submit" className="rounded-lg bg-gold px-4 py-2 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors">{tr('Lägg till', 'Add')}</button>
           </div>
         </form>
       )}
@@ -245,7 +231,7 @@ export function InventoryTab({ campaignId }: Props) {
       {/* Item list */}
       {filteredItems.length === 0 ? (
         <p className="py-4 text-center text-sm text-gray-600">
-          {searchQuery ? 'No items match your search.' : 'No items in inventory.'}
+          {searchQuery ? tr('Inget föremål passar in på sökningen.', 'No items match the search.') : tr('Du bär inget än.', 'You carry nothing yet.')}
         </p>
       ) : (
         <DndContext
@@ -265,13 +251,13 @@ export function InventoryTab({ campaignId }: Props) {
                     onClick={() => toggleCategory(category)}
                     className="mb-1.5 flex w-full items-center gap-2 text-left"
                   >
-                    <span className="text-sm">{categoryIcons[category]}</span>
-                    <span className="text-xs font-medium uppercase tracking-wider text-gray-500 capitalize">
-                      {category}
+                    <ItemIcon category={category} />
+                    <span className="text-sm text-stone">
+                      {itemCategoryLabel(category, tr)}
                     </span>
-                    <span className="text-[10px] text-gray-600">({catItems.length})</span>
+                    <span className="text-xs text-gray-600">({catItems.length})</span>
                     {equippedInCat > 0 && (
-                      <span className="text-[10px] text-gold">{equippedInCat} equipped</span>
+                      <span className="text-xs text-gold">{equippedInCat} {tr('används', 'equipped')}</span>
                     )}
                     <span className="ml-auto">
                       {isCollapsed
@@ -317,7 +303,7 @@ export function InventoryTab({ campaignId }: Props) {
               return (
                 <div className="rounded-lg border border-gold/30 bg-dark-navy px-3 py-2.5 shadow-xl shadow-black/50">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm">{categoryIcons[item.category]}</span>
+                    <ItemIcon category={item.category} />
                     <span className="text-sm font-medium text-parchment">{item.name}</span>
                     {item.quantity > 1 && <span className="text-xs text-gray-500">x{item.quantity}</span>}
                   </div>
@@ -337,6 +323,7 @@ function SortableItemRow({ item, onToggleEquip, onAdjustQty, onDelete }: {
   onAdjustQty: (item: InventoryItem, delta: number) => void
   onDelete: (id: string) => void
 }) {
+  const tr = useTr()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
 
   const style = {
@@ -350,7 +337,7 @@ function SortableItemRow({ item, onToggleEquip, onAdjustQty, onDelete }: {
     <motion.div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center justify-between rounded-lg border px-3 py-2.5 transition-colors ${
+      className={`flex flex-wrap items-center justify-end gap-y-1 rounded-lg border px-3 py-2.5 transition-colors ${
         isDragging
           ? 'border-gold/20 bg-gold/5 opacity-40'
           : 'border-navy bg-dark-navy'
@@ -358,45 +345,45 @@ function SortableItemRow({ item, onToggleEquip, onAdjustQty, onDelete }: {
       layout
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
     >
-      <div className="flex items-center gap-2 min-w-0">
-        <button {...attributes} {...listeners} className="cursor-grab touch-none text-gray-600 hover:text-gold/60 transition-colors" aria-label="Dra för att sortera">
+      <div className="flex min-w-0 flex-1 basis-56 items-center gap-2">
+        <button {...attributes} {...listeners} className="cursor-grab touch-none text-gray-600 hover:text-gold/60 transition-colors" aria-label={tr('Dra för att sortera', 'Drag to sort')}>
           <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium text-parchment">{item.name}</span>
+          <div className="flex flex-wrap items-center gap-x-2">
+            <span className="min-w-0 text-base text-parchment [overflow-wrap:anywhere]">{item.name}</span>
             {item.quantity > 1 && <span className="shrink-0 text-xs text-gray-500">x{item.quantity}</span>}
             {item.rarity !== 'common' && (
-              <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium ${rarityColors[item.rarity]}`}>
-                {rarityLabels[item.rarity]}
+              <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-xs font-medium ${rarityColors[item.rarity]}`}>
+                {rarityLabel(item.rarity, tr)}
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
-            {item.description && <p className="truncate text-xs text-gray-500">{item.description}</p>}
+            {item.description && <p className="font-body text-base leading-snug text-parchment-dark">{item.description}</p>}
           </div>
           {(item.weight > 0 || valueStr) && (
             <div className="flex items-center gap-2 mt-0.5">
-              {item.weight > 0 && <span className="text-[10px] text-gray-600">{item.weight} lbs</span>}
-              {valueStr && <span className="text-[10px] text-yellow-600">{valueStr}</span>}
+              {item.weight > 0 && <span className="text-xs text-gray-600">{item.weight} {tr('lbs', 'lbs')}</span>}
+              {valueStr && <span className="text-xs text-yellow-600">{valueStr}</span>}
             </div>
           )}
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <button onClick={() => onAdjustQty(item, -1)} className="rounded p-1 text-gray-500 hover:bg-navy transition-colors focus-ring" aria-label={`Minska antal ${item.name}`}>
+        <button onClick={() => onAdjustQty(item, -1)} className="rounded p-1 text-gray-500 hover:bg-navy transition-colors focus-ring" aria-label={`${tr('Minska antal', 'Decrease quantity')}: ${item.name}`}>
           <Minus className="h-3 w-3" aria-hidden="true" />
         </button>
-        <button onClick={() => onAdjustQty(item, 1)} className="rounded p-1 text-gray-500 hover:bg-navy transition-colors focus-ring" aria-label={`Öka antal ${item.name}`}>
+        <button onClick={() => onAdjustQty(item, 1)} className="rounded p-1 text-gray-500 hover:bg-navy transition-colors focus-ring" aria-label={`${tr('Öka antal', 'Increase quantity')}: ${item.name}`}>
           <Plus className="h-3 w-3" aria-hidden="true" />
         </button>
         <button
           onClick={() => onToggleEquip(item)}
-          className={`rounded px-2 py-0.5 text-[10px] font-medium transition-colors ${item.is_equipped ? 'bg-gold/20 text-gold' : 'bg-navy text-gray-500 hover:text-gray-400'}`}
+          className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${item.is_equipped ? 'bg-gold/20 text-gold' : 'bg-navy text-gray-500 hover:text-gray-400'}`}
         >
-          {item.is_equipped ? 'Equipped' : 'Equip'}
+          {item.is_equipped ? tr('Används', 'Equipped') : tr('Använd', 'Equip')}
         </button>
-        <button onClick={() => onDelete(item.id)} className="rounded p-1 text-gray-500 hover:bg-navy hover:text-red-400 transition-colors focus-ring" aria-label={`Radera ${item.name}`}>
+        <button onClick={() => onDelete(item.id)} className="rounded p-1 text-gray-500 hover:bg-navy hover:text-red-400 transition-colors focus-ring" aria-label={`${tr('Ta bort', 'Delete')}: ${item.name}`}>
           <Trash2 className="h-3 w-3" aria-hidden="true" />
         </button>
       </div>

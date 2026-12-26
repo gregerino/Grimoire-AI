@@ -47,7 +47,7 @@ function renderMarkdown(text: string): string {
   result = result.replace(/^---$/gm, '<div class="my-4 border-t border-navy/60"></div>')
 
   // Unordered lists
-  result = result.replace(/^- (.+)$/gm, '<div class="flex gap-2 ml-2"><span class="text-gold/50">•</span><span>$1</span></div>')
+  result = result.replace(/^- (.+)$/gm, '<div class="flex gap-2 ml-2"><span class="text-gold">•</span><span>$1</span></div>')
 
   // Semantic highlights (danger, clue) — DM marks the single most important
   // phrase in a beat. Closed pairs render as colored spans.

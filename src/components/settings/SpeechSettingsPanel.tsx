@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { Volume2, VolumeX, Loader2 } from 'lucide-react'
 import { useSpeechStore, type TtsLanguage, type TtsTemperature } from '@/stores/speechStore'
 import { fetchTtsAudio } from '@/lib/api'
+import { useTr } from '@/lib/i18n'
 
 const NARRATOR_PREVIEW = 'Hello there! I am your narrator for this campaign. Lets go on an adventure together.'
 
 export function SpeechSettingsPanel() {
+  const tr = useTr()
   const { enabled, autoRead, defaultVoiceId, ttsLanguage, ttsTemperature, setEnabled, setAutoRead, setTtsLanguage, setTtsTemperature } = useSpeechStore()
   const [playing, setPlaying] = useState(false)
 
@@ -33,7 +35,7 @@ export function SpeechSettingsPanel() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-parchment">Röst (Inworld)</span>
+        <span className="text-xs font-medium text-parchment">{tr('Röst (Inworld)', 'Voice (Inworld)')}</span>
         <button
           onClick={() => setEnabled(!enabled)}
           className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors ${
@@ -43,14 +45,14 @@ export function SpeechSettingsPanel() {
           }`}
         >
           {enabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
-          {enabled ? 'På' : 'Av'}
+          {enabled ? tr('På', 'On') : tr('Av', 'Off')}
         </button>
       </div>
 
       {enabled && (
         <>
           <label className="flex items-center justify-between text-xs text-gray-400">
-            Läs upp automatiskt
+            {tr('Läs upp automatiskt', 'Read aloud automatically')}
             <input
               type="checkbox"
               checked={autoRead}
@@ -60,7 +62,7 @@ export function SpeechSettingsPanel() {
           </label>
 
           <div className="space-y-1">
-            <label className="text-xs text-gray-400">Språk för uppläsning</label>
+            <label className="text-xs text-gray-400">{tr('Språk för uppläsning', 'Reading language')}</label>
             <select
               value={ttsLanguage}
               onChange={(e) => setTtsLanguage(e.target.value as TtsLanguage)}
@@ -72,26 +74,26 @@ export function SpeechSettingsPanel() {
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs text-gray-400">Berättarröst</label>
+            <label className="text-xs text-gray-400">{tr('Berättarröst', 'Narrator voice')}</label>
             <div className="flex items-center justify-between rounded border border-navy bg-dark-navy px-2 py-1.5">
               <span className="text-xs text-parchment">Amelia Tyler / BG3</span>
               <button
                 onClick={playNarratorPreview}
                 disabled={playing}
-                className="flex items-center gap-1.5 text-xs text-gold/60 hover:text-gold disabled:opacity-50 transition-colors"
+                className="flex items-center gap-1.5 text-xs text-gold hover:text-gold disabled:opacity-50 transition-colors"
               >
                 {playing ? (
                   <Loader2 className="h-3 w-3 animate-spin text-gold" />
                 ) : (
                   <Volume2 className="h-3 w-3" />
                 )}
-                <span>Lyssna</span>
+                <span>{tr('Lyssna', 'Listen')}</span>
               </button>
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs text-gray-400">Uttrycksfullhet</label>
+            <label className="text-xs text-gray-400">{tr('Uttrycksfullhet', 'Expressiveness')}</label>
             <input
               type="range"
               min={0}
@@ -104,10 +106,10 @@ export function SpeechSettingsPanel() {
               }}
               className="w-full accent-gold"
             />
-            <div className="flex justify-between text-[10px] text-gray-600">
-              <span>Lugn</span>
-              <span>Normal</span>
-              <span>Dramatisk</span>
+            <div className="flex justify-between text-xs text-gray-600">
+              <span>{tr('Lugn', 'Calm')}</span>
+              <span>{tr('Normal', 'Normal')}</span>
+              <span>{tr('Dramatisk', 'Dramatic')}</span>
             </div>
           </div>
         </>

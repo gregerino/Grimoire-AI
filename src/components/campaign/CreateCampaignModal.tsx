@@ -100,7 +100,7 @@ export function CreateCampaignModal({ open, onClose, onCreated }: Props) {
             value={form.dm_notes}
             onChange={(e) => setForm({ ...form, dm_notes: e.target.value })}
           />
-          <p className="mt-1 text-[10px] text-mist">
+          <p className="mt-1 text-xs text-mist">
             Custom instructions the AI dungeon master will follow: tone, house rules, pacing, themes, or anything you want to shape the experience.
           </p>
         </div>

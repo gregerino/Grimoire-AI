@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react'
 import { BookOpen, Trash2, Loader2, CheckCircle, AlertCircle, RefreshCw, Upload, FileText, X } from 'lucide-react'
 import { listRulebooks, deleteRulebook, uploadRulebook } from '@/lib/api'
-import { fantasyErrors, toFantasyError } from '@/lib/errors'
+import { say, toFantasyError } from '@/lib/errors'
 import type { Rulebook } from '@/types/database'
+import { useTr } from '@/lib/i18n'
 
 interface RulebookLibraryProps {
   userId: string
@@ -15,6 +16,7 @@ const statusConfig = {
 }
 
 export function RulebookLibrary({ userId }: RulebookLibraryProps) {
+  const tr = useTr()
   const [rulebooks, setRulebooks] = useState<Rulebook[]>([])
   const [loading, setLoading] = useState(true)
   const [isDragging, setIsDragging] = useState(false)
@@ -72,19 +74,19 @@ export function RulebookLibrary({ userId }: RulebookLibraryProps) {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-parchment">Rulebooks</h1>
+        <h1 className="text-2xl font-bold text-parchment">{tr('Regelböcker', 'Rulebooks')}</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Upload D&D rulebooks here once — they'll be available across all your campaigns.
+          {tr('Ladda upp dina regelböcker en gång, så finns de i alla dina kampanjer.', 'Upload your rulebooks once and they are available in all your campaigns.')}
         </p>
       </div>
 
       <div className="rounded-xl border border-navy bg-dark-navy p-6 space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-parchment">Uploaded Rulebooks</h2>
+          <h2 className="text-lg font-semibold text-parchment">{tr('Uppladdade regelböcker', 'Uploaded rulebooks')}</h2>
           <button
             onClick={fetchRulebooks}
             className="rounded p-1.5 text-gray-500 hover:bg-navy hover:text-parchment transition-colors focus-ring"
-            aria-label="Uppdatera regelbokslista"
+            aria-label={tr('Uppdatera listan', 'Refresh the list')}
           >
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -103,7 +105,7 @@ export function RulebookLibrary({ userId }: RulebookLibraryProps) {
               if (file?.type === 'application/pdf') {
                 setSelectedFile(file)
               } else {
-                setError(fantasyErrors.pdfCorrupt)
+                setError(say('pdfCorrupt'))
               }
             }}
             className={`relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-8 transition-colors ${
@@ -112,13 +114,13 @@ export function RulebookLibrary({ userId }: RulebookLibraryProps) {
           >
             <Upload className={`mb-3 h-8 w-8 ${isDragging ? 'text-gold' : 'text-gray-500'}`} />
             <p className="mb-1 text-sm font-medium text-parchment">
-              Drag & drop a rulebook PDF here
+              {tr('Dra en regelbok hit', 'Drag a rulebook PDF here')}
             </p>
             <p className="mb-3 text-xs text-gray-500">Player's Handbook, DMG, Monster Manual, etc.</p>
             <input
               type="file"
               accept=".pdf"
-              aria-label="Välj regelbok att ladda upp"
+              aria-label={tr('Välj regelbok att ladda upp', 'Choose a rulebook to upload')}
               onChange={(e) => {
                 setError(null)
                 const file = e.target.files?.[0]
@@ -143,7 +145,7 @@ export function RulebookLibrary({ userId }: RulebookLibraryProps) {
                 <button
                   onClick={() => setSelectedFile(null)}
                   className="rounded p-1 text-gray-500 hover:bg-navy hover:text-parchment transition-colors focus-ring"
-                  aria-label="Ta bort vald fil"
+                  aria-label={tr('Ta bort vald fil', 'Remove the chosen file')}
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -152,7 +154,7 @@ export function RulebookLibrary({ userId }: RulebookLibraryProps) {
                   disabled={uploading}
                   className="rounded-lg bg-gold px-4 py-1.5 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors disabled:opacity-50"
                 >
-                  {uploading ? 'Uploading...' : 'Upload & Index'}
+                  {uploading ? tr('Laddar upp', 'Uploading') : tr('Ladda upp', 'Upload')}
                 </button>
               </div>
             </div>
@@ -168,7 +170,7 @@ export function RulebookLibrary({ userId }: RulebookLibraryProps) {
           </div>
         ) : rulebooks.length === 0 ? (
           <p className="py-4 text-center text-sm text-gray-500">
-            No rulebooks uploaded yet. Upload your D&D rulebooks to use them across all campaigns.
+            {tr('Inga regelböcker än.', 'No rulebooks yet.')}
           </p>
         ) : (
           <div className="space-y-2">
@@ -194,7 +196,7 @@ export function RulebookLibrary({ userId }: RulebookLibraryProps) {
                   <button
                     onClick={() => handleDelete(rulebook.id)}
                     className="rounded p-1.5 text-gray-500 hover:bg-navy hover:text-red-400 transition-colors focus-ring"
-                    aria-label={`Radera ${rulebook.filename}`}
+                    aria-label={`${tr('Ta bort', 'Delete')} ${rulebook.filename}`}
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>

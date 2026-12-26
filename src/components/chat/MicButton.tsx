@@ -3,6 +3,7 @@ import { Mic, MicOff, AlertCircle } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useSpeechRecognition, type SttLanguage } from '@/hooks/useSpeechRecognition'
 import { useMicrophoneVolume } from '@/hooks/useMicrophoneVolume'
+import { useTr } from '@/lib/i18n'
 
 interface MicButtonProps {
   lang: SttLanguage
@@ -25,8 +26,8 @@ function VuMeter({ volume }: { volume: number }) {
           animate={{
             height: i < filled ? 4 + i * 2 : 3,
             backgroundColor: i < filled
-              ? i >= bars - 1 ? '#ef4444' : '#C9A84C'
-              : '#4A4A6A',
+              ? i >= bars - 1 ? '#DE9A94' : '#C5A16B'
+              : '#4A4F57',
           }}
           transition={{ duration: 0.08 }}
         />
@@ -36,6 +37,7 @@ function VuMeter({ volume }: { volume: number }) {
 }
 
 export function MicButton({ lang, disabled, onTranscript, onInterim, onListeningChange }: MicButtonProps) {
+  const tr = useTr()
   const { supported, listening, interimTranscript, error, start, stop } =
     useSpeechRecognition({
       lang,
@@ -78,7 +80,7 @@ export function MicButton({ lang, disabled, onTranscript, onInterim, onListening
         <button
           type="button"
           className="flex h-11 w-11 items-center justify-center rounded-xl border border-navy bg-dark-navy text-gray-600 cursor-not-allowed focus-ring"
-          aria-label="Mikrofon ej tillgänglig — kräver Chrome eller Edge"
+          aria-label={tr('Mikrofonen kräver Chrome eller Edge', 'The microphone needs Chrome or Edge')}
           onClick={() => setShowTooltip((v) => !v)}
         >
           <MicOff className="h-4 w-4" aria-hidden="true" />
@@ -87,7 +89,7 @@ export function MicButton({ lang, disabled, onTranscript, onInterim, onListening
           <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-amber-500/30 bg-amber-950/90 px-3 py-2 text-xs text-amber-200 shadow-lg">
             <div className="flex items-center gap-1.5">
               <AlertCircle className="h-3 w-3 shrink-0" />
-              Kräver Chrome eller Edge
+              {tr('Kräver Chrome eller Edge', 'Needs Chrome or Edge')}
             </div>
           </div>
         )}
@@ -106,7 +108,7 @@ export function MicButton({ lang, disabled, onTranscript, onInterim, onListening
             ? 'border-red-500/50 bg-red-500/20 text-red-400'
             : 'border-navy bg-dark-navy text-gray-400 hover:border-gold/30 hover:text-gold disabled:opacity-30 disabled:cursor-not-allowed'
         }`}
-        aria-label={listening ? 'Stoppa inspelning' : 'Starta röstinmatning'}
+        aria-label={listening ? tr('Stoppa inspelningen', 'Stop recording') : tr('Tala in', 'Dictate')}
         aria-pressed={listening}
       >
         {listening && (
@@ -130,7 +132,7 @@ export function MicButton({ lang, disabled, onTranscript, onInterim, onListening
             <div className="flex items-center gap-2 whitespace-nowrap text-xs text-red-200" role="status" aria-live="polite">
               <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" aria-hidden="true" />
               <span aria-hidden="true"><VuMeter volume={volume} /></span>
-              <span>Lyssnar…</span>
+              <span>{tr('Lyssnar', 'Listening')}</span>
             </div>
           </motion.div>
         )}

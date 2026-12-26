@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Moon, Sun, Dices, X } from 'lucide-react'
 import { performRest } from '@/lib/api'
 import { CLASS_HIT_DICE } from '@/types/combat'
+import { useTr } from '@/lib/i18n'
 
 interface CharacterData {
   class: string
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function RestDialog({ campaignId, character, onClose, onComplete }: Props) {
+  const tr = useTr()
   const [restType, setRestType] = useState<'short' | 'long'>('short')
   const [hitDiceCount, setHitDiceCount] = useState(1)
   const [resting, setResting] = useState(false)
@@ -68,7 +70,7 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
       <div className="w-full max-w-sm rounded-xl border border-navy bg-dark-navy p-5 shadow-2xl">
         {/* Header */}
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-parchment">Take a Rest</h3>
+          <h3 className="text-sm font-bold text-parchment">{tr('Vila', 'Take a rest')}</h3>
           <button
             onClick={onClose}
             className="rounded p-1 text-gray-600 hover:bg-navy hover:text-gray-400 transition-colors"
@@ -88,7 +90,7 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
             }`}
           >
             <Sun className="h-4 w-4" />
-            Short Rest
+            {tr('Kort vila', 'Short rest')}
           </button>
           <button
             onClick={() => setRestType('long')}
@@ -99,17 +101,17 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
             }`}
           >
             <Moon className="h-4 w-4" />
-            Long Rest
+            {tr('Lång vila', 'Long rest')}
           </button>
         </div>
 
         {result ? (
           <div className="rounded-lg bg-green-500/10 p-4 text-center">
             <p className="text-sm font-bold text-green-400">
-              {restType === 'long' ? 'Fully Rested!' : `Healed ${result.hpHealed} HP`}
+              {restType === 'long' ? tr('Utvilad', 'Fully rested') : `Healed ${result.hpHealed} HP`}
             </p>
-            <p className="mt-1 text-[10px] text-gray-500">
-              {result.hitDiceRemaining} hit dice remaining
+            <p className="mt-1 text-xs text-gray-500">
+              {result.hitDiceRemaining} {tr('träfftärningar kvar', 'hit dice left')}
             </p>
           </div>
         ) : restType === 'short' ? (
@@ -118,11 +120,11 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
               <div className="mb-2 flex items-center gap-2">
                 <Dices className="h-3.5 w-3.5 text-gold" />
                 <span className="text-xs text-gray-400">
-                  Hit Dice (d{hitDieSize} + {conMod >= 0 ? '+' : ''}{conMod} CON)
+                  {tr('Träfftärningar (d', 'Hit dice (d')}{hitDieSize} + {conMod >= 0 ? '+' : ''}{conMod} CON)
                 </span>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-[10px] text-gray-600">Available: {maxDice}/{hitDice.max}</span>
+                <span className="text-xs text-gray-600">{tr('Tillgängliga:', 'Available:')} {maxDice}/{hitDice.max}</span>
                 <input
                   type="range"
                   min={0}
@@ -138,14 +140,14 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
             </div>
 
             <div className="flex items-center justify-between rounded-lg border border-navy bg-navy/30 px-3 py-2">
-              <span className="text-[10px] uppercase tracking-wider text-gray-600">
-                Est. Healing
+              <span className="text-xs uppercase tracking-wider text-gray-600">
+                {tr('Ungefärlig läkning', 'Estimated healing')}
               </span>
-              <span className="text-sm font-bold text-green-400">~{estimatedHeal} HP</span>
+              <span className="text-sm font-bold text-green-400">~{estimatedHeal} {tr('HP', 'HP')}</span>
             </div>
 
-            <p className="text-[10px] text-gray-600">
-              Spend hit dice to recover HP. You regain half your hit dice on a long rest.
+            <p className="text-xs text-gray-600">
+              {tr('Använd träfftärningar för att få tillbaka hälsa. Du får tillbaka hälften av dem vid en lång vila.', 'Spend hit dice to recover HP. You regain half of them on a long rest.')}
             </p>
           </div>
         ) : (
@@ -154,21 +156,21 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
               <ul className="space-y-1.5">
                 <li className="flex items-center gap-2">
                   <span className="text-green-400">+</span>
-                  Restore all HP ({character.hp.max} HP)
+                  {tr('Få tillbaka all hälsa (', 'Restore all HP (')}{character.hp.max} HP)
                 </li>
                 {spellSlotsUsed > 0 && (
                   <li className="flex items-center gap-2">
                     <span className="text-blue-400">+</span>
-                    Restore all spell slots ({spellSlotsUsed} used)
+                    {tr('Få tillbaka alla besvärjelseplatser (', 'Restore all spell slots (')}{spellSlotsUsed} {tr('använda)', 'used)')}
                   </li>
                 )}
                 <li className="flex items-center gap-2">
                   <span className="text-gold">+</span>
-                  Recover {Math.max(1, Math.floor(hitDice.max / 2))} hit dice
+                  {tr('Få tillbaka', 'Recover')} {Math.max(1, Math.floor(hitDice.max / 2))} {tr('träfftärningar', 'hit dice')}
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="text-purple-400">-</span>
-                  Remove 1 exhaustion level
+                  {tr('Ta bort en nivå av utmattning', 'Remove 1 exhaustion level')}
                 </li>
               </ul>
             </div>
@@ -182,7 +184,7 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
               onClick={onClose}
               className="flex-1 rounded-lg border border-navy px-3 py-2 text-xs text-gray-500 hover:bg-navy transition-colors"
             >
-              Cancel
+              {tr('Avbryt', 'Cancel')}
             </button>
             <button
               onClick={handleRest}
@@ -193,7 +195,7 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
                   : 'bg-blue-500/20 border border-blue-500/30 text-blue-400 hover:bg-blue-500/30'
               }`}
             >
-              {resting ? 'Resting...' : restType === 'short' ? 'Short Rest' : 'Long Rest'}
+              {resting ? tr('Vilar', 'Resting') : restType === 'short' ? tr('Kort vila', 'Short rest') : tr('Lång vila', 'Long rest')}
             </button>
           </div>
         )}

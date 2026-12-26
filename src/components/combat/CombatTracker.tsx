@@ -4,8 +4,10 @@ import { useCombatStore } from '@/stores/combatStore'
 import { HpBar } from './HpBar'
 import { DeathSaveTracker } from './DeathSaveTracker'
 import { ConditionBadge } from './ConditionBadge'
+import { useTr } from '@/lib/i18n'
 
 export function CombatTracker() {
+  const tr = useTr()
   const {
     inCombat,
     round,
@@ -20,12 +22,12 @@ export function CombatTracker() {
     return (
       <div className="space-y-4">
         <h3 className="text-xs font-medium uppercase tracking-wider text-gray-500">
-          Combat
+          {tr('Strid', 'Combat')}
         </h3>
         <div className="rounded-xl border border-dashed border-navy bg-dark-navy/50 p-6 text-center">
           <Swords className="mx-auto mb-3 h-8 w-8 text-gray-600" aria-hidden="true" />
           <p className="text-sm text-gray-500">
-            No active combat. The DM will initiate combat when enemies appear.
+            {tr('Ingen strid pågår. Den visas här när den börjar.', 'No fight in progress. It appears here when one begins.')}
           </p>
         </div>
       </div>
@@ -49,26 +51,26 @@ export function CombatTracker() {
             <Swords className="h-4 w-4 text-red-400" />
           </motion.div>
           <h3 className="text-xs font-medium uppercase tracking-wider text-gray-500">
-            Combat
+            {tr('Strid', 'Combat')}
           </h3>
         </div>
         <div className="flex items-center gap-2">
           <AnimatePresence mode="popLayout">
             <motion.span
               key={round}
-              className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[10px] font-bold text-red-400"
+              className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-xs font-bold text-red-400"
               initial={{ scale: 1.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.8, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 300, damping: 20 }}
             >
-              Round {round}
+              {tr('Runda', 'Round')} {round}
             </motion.span>
           </AnimatePresence>
           <button
             onClick={endCombat}
             className="rounded p-1 text-gray-600 transition-colors hover:bg-navy hover:text-gray-400 focus-ring"
-            aria-label="Avsluta strid"
+            aria-label={tr('Avsluta striden', 'End the fight')}
           >
             <Flag className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -137,13 +139,13 @@ export function CombatTracker() {
                           {combatant.name}
                         </span>
                         {isDead && <Skull className="h-3 w-3 text-gray-600" />}
-                        <span className="text-[10px] text-gray-600">
-                          Init {combatant.initiative}
+                        <span className="text-xs text-gray-600">
+                          {tr('Initiativ', 'Initiative')} {combatant.initiative}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Shield className="h-3 w-3 text-blue-400" />
-                        <span className="text-[10px] font-medium text-blue-400">
+                        <span className="text-xs font-medium text-blue-400">
                           {combatant.ac}
                         </span>
                       </div>
@@ -158,7 +160,7 @@ export function CombatTracker() {
                         showLabel={false}
                       />
                       <div className="mt-0.5 text-right">
-                        <span className="text-[10px] tabular-nums text-gray-500">
+                        <span className="text-xs tabular-nums text-gray-500">
                           {combatant.hp.current}/{combatant.hp.max}
                         </span>
                       </div>

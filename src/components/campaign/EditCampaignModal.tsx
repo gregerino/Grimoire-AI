@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { Badge } from '@/components/ui/Badge'
 import type { Campaign } from '@/types/database'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   open: boolean
@@ -28,6 +29,7 @@ const statusBadgeVariant = {
 }
 
 export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props) {
+  const tr = useTr()
   const { updateCampaign } = useCampaignStore()
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
@@ -71,42 +73,42 @@ export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props)
   const selectClass = 'w-full rounded-lg border border-navy bg-midnight px-3 py-2.5 text-sm text-parchment font-ui placeholder:text-mist transition-colors duration-200 hover:border-mist focus-ring focus:border-gold/50'
 
   return (
-    <Modal open={open} onClose={onClose} title="Edit Campaign" size="lg">
+    <Modal open={open} onClose={onClose} title={tr('Redigera kampanj', 'Edit campaign')} size="lg">
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
-          label="Campaign Name *"
+          label={tr('Kampanjens namn', 'Campaign name')}
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           required
         />
 
         <Textarea
-          label="Description"
+          label={tr('Beskrivning', 'Description')}
           rows={2}
           value={form.description}
           onChange={(e) => setForm({ ...form, description: e.target.value })}
         />
 
         <Input
-          label="Setting"
+          label={tr('Värld', 'Setting')}
           value={form.setting}
           onChange={(e) => setForm({ ...form, setting: e.target.value })}
         />
 
         <div className="grid grid-cols-2 gap-4">
           <Input
-            label="Character Name"
+            label={tr('Karaktärens namn', 'Character name')}
             value={form.character_name}
             onChange={(e) => setForm({ ...form, character_name: e.target.value })}
           />
           <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-parchment-dark font-ui">Class</label>
+            <label className="block text-sm font-medium text-parchment-dark font-ui">{tr('Klass', 'Class')}</label>
             <select
               className={selectClass}
               value={form.character_class}
               onChange={(e) => setForm({ ...form, character_class: e.target.value })}
             >
-              <option value="">Select...</option>
+              <option value="">{tr('Välj', 'Select')}</option>
               {CHARACTER_CLASSES.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
@@ -116,19 +118,19 @@ export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props)
 
         <div>
           <Textarea
-            label="DM Instructions"
+            label={tr('Instruktioner till spelledaren', 'Instructions for the DM')}
             rows={4}
-            placeholder="e.g. Keep combat deadly and tactical. Favor dark horror tone. Use Swedish names for NPCs. Skip lengthy travel descriptions. Allow creative solutions outside RAW..."
+            placeholder={tr('Till exempel: Håll striderna farliga och taktiska. Mörk ton. Hoppa över långa resor.', 'For example: Keep combat deadly and tactical. Dark tone. Skip long travel.')}
             value={form.dm_notes}
             onChange={(e) => setForm({ ...form, dm_notes: e.target.value })}
           />
-          <p className="mt-1 text-[10px] text-mist">
-            Custom instructions the AI dungeon master will follow: tone, house rules, pacing, themes, or anything you want to shape the experience.
+          <p className="mt-1 text-xs text-mist">
+            {tr('Ton, husregler, tempo och teman som spelledaren ska följa.', 'Tone, house rules, pace and themes the DM should follow.')}
           </p>
         </div>
 
         <div className="space-y-1.5">
-          <label className="block text-sm font-medium text-parchment-dark font-ui">Status</label>
+          <label className="block text-sm font-medium text-parchment-dark font-ui">{tr('Status', 'Status')}</label>
           <div className="flex gap-2">
             {STATUSES.map((s) => (
               <button
@@ -145,8 +147,8 @@ export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props)
 
         <div className="flex items-center justify-between rounded-lg border border-navy bg-midnight px-3 py-2.5">
           <div>
-            <span className="text-sm font-medium text-parchment-dark font-ui">AI Image Generation</span>
-            <p className="text-[10px] text-mist">Generate NPC portraits and location art (uses DALL-E 3)</p>
+            <span className="text-sm font-medium text-parchment-dark font-ui">{tr('Bilder från AI', 'AI pictures')}</span>
+            <p className="text-xs text-mist">{tr('Gör det möjligt att skapa bilder av personer och platser (DALL-E 3)', 'Lets you create pictures of people and places (DALL-E 3)')}</p>
           </div>
           <button
             type="button"
@@ -165,14 +167,14 @@ export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props)
 
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
+            {tr('Avbryt', 'Cancel')}
           </Button>
           <Button
             type="submit"
             loading={saving}
             disabled={!form.name.trim()}
           >
-            Save Changes
+            {tr('Spara', 'Save')}
           </Button>
         </div>
       </form>

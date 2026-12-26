@@ -1,7 +1,8 @@
 import { useState, useCallback } from 'react'
 import { Upload, FileText, X } from 'lucide-react'
 import { uploadPdf } from '@/lib/api'
-import { fantasyErrors, toFantasyError } from '@/lib/errors'
+import { say, toFantasyError } from '@/lib/errors'
+import { useTr } from '@/lib/i18n'
 
 interface PdfUploadProps {
   campaignId: string
@@ -10,6 +11,7 @@ interface PdfUploadProps {
 }
 
 export function PdfUpload({ campaignId, userId, onUploadComplete }: PdfUploadProps) {
+  const tr = useTr()
   const [isDragging, setIsDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
@@ -34,7 +36,7 @@ export function PdfUpload({ campaignId, userId, onUploadComplete }: PdfUploadPro
     if (file?.type === 'application/pdf') {
       setSelectedFile(file)
     } else {
-      setError(fantasyErrors.pdfCorrupt)
+      setError(say('pdfCorrupt'))
     }
   }, [])
 
@@ -78,14 +80,14 @@ export function PdfUpload({ campaignId, userId, onUploadComplete }: PdfUploadPro
       >
         <Upload className={`mb-3 h-8 w-8 ${isDragging ? 'text-gold' : 'text-gray-500'}`} />
         <p className="mb-1 text-sm font-medium text-parchment">
-          Drag & drop a PDF here
+          {tr('Dra en PDF hit', 'Drag a PDF here')}
         </p>
-        <p className="mb-3 text-xs text-gray-500">or click to browse</p>
+        <p className="mb-3 text-xs text-gray-500">{tr('eller klicka för att välja', 'or click to browse')}</p>
         <input
           type="file"
           accept=".pdf"
           onChange={handleFileSelect}
-          aria-label="Välj PDF-fil att ladda upp"
+          aria-label={tr('Välj PDF att ladda upp', 'Choose a PDF to upload')}
           className="absolute inset-0 cursor-pointer opacity-0"
         />
       </div>
@@ -105,7 +107,7 @@ export function PdfUpload({ campaignId, userId, onUploadComplete }: PdfUploadPro
             <button
               onClick={() => setSelectedFile(null)}
               className="rounded p-1 text-gray-500 hover:bg-navy hover:text-parchment transition-colors focus-ring"
-              aria-label="Ta bort vald fil"
+              aria-label={tr('Ta bort vald fil', 'Remove the chosen file')}
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -114,7 +116,7 @@ export function PdfUpload({ campaignId, userId, onUploadComplete }: PdfUploadPro
               disabled={uploading}
               className="rounded-lg bg-gold px-4 py-1.5 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors disabled:opacity-50"
             >
-              {uploading ? 'Uploading...' : 'Upload & Index'}
+              {uploading ? tr('Laddar upp', 'Uploading') : tr('Ladda upp', 'Upload')}
             </button>
           </div>
         </div>

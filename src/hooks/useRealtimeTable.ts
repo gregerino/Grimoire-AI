@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useId, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js'
 
@@ -12,6 +12,8 @@ interface Options<T> {
 export function useRealtimeTable<T extends { id: string }>({ table, campaignId, orderBy = 'created_at' as keyof T & string, ascending = false }: Options<T>) {
   const [rows, setRows] = useState<T[]>([])
   const [loading, setLoading] = useState(true)
+  // Two views can watch the same table at once, so each needs its own channel.
+  const viewId = useId()
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
 
   const fetchAll = useCallback(async () => {
@@ -28,7 +30,7 @@ export function useRealtimeTable<T extends { id: string }>({ table, campaignId, 
     fetchAll()
 
     const channel = supabase
-      .channel(`${table}:${campaignId}`)
+      .channel(`${table}:${campaignId}:${viewId}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table, filter: `campaign_id=eq.${campaignId}` },
@@ -49,7 +51,7 @@ export function useRealtimeTable<T extends { id: string }>({ table, campaignId, 
     return () => {
       channel.unsubscribe()
     }
-  }, [table, campaignId, fetchAll, ascending])
+  }, [table, campaignId, fetchAll, ascending, viewId])
 
   return { rows, setRows, loading, refetch: fetchAll }
 }

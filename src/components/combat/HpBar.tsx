@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence, useSpring, useTransform } from 'framer-motion'
 import { Heart } from 'lucide-react'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   current: number
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function HpBar({ current, max, temp = 0, size = 'md', showLabel = true }: Props) {
+  const tr = useTr()
   const [flash, setFlash] = useState<'damage' | 'heal' | null>(null)
   const [delta, setDelta] = useState<number | null>(null)
   const prevHp = useRef(current)
@@ -47,12 +49,12 @@ export function HpBar({ current, max, temp = 0, size = 'md', showLabel = true }:
   const barHeight = size === 'sm' ? 'h-1.5' : 'h-2.5'
 
   return (
-    <div className="relative" role="meter" aria-label="HP" aria-valuenow={current} aria-valuemin={0} aria-valuemax={max}>
+    <div className="relative" role="meter" aria-label={tr('HP', 'HP')} aria-valuenow={current} aria-valuemin={0} aria-valuemax={max}>
       {showLabel && (
         <div className="mb-1.5 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Heart className="h-3.5 w-3.5 text-red-400" aria-hidden="true" />
-            <span className="text-[10px] uppercase tracking-wider text-gray-500">HP</span>
+            <span className="text-xs uppercase tracking-wider text-gray-500">{tr('HP', 'HP')}</span>
           </div>
           <span className="text-xs font-bold text-parchment">
             {current}/{max}

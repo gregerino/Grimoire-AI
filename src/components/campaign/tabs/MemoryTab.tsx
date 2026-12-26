@@ -8,17 +8,18 @@ import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { supabase } from '@/lib/supabase'
 import { SkeletonList } from '@/components/ui/Skeleton'
 import type { MemoryEntry, MemoryCategory, MemoryImportance } from '@/types/database'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   campaignId: string
 }
 
-const categoryConfig: Record<MemoryCategory, { icon: typeof Brain; label: string; color: string }> = {
-  plot: { icon: BookOpen, label: 'Plot', color: 'text-gold' },
-  npc: { icon: Users, label: 'NPC', color: 'text-blue-400' },
-  world: { icon: Globe, label: 'World', color: 'text-green-400' },
-  character: { icon: User, label: 'Character', color: 'text-purple-400' },
-  item: { icon: Gem, label: 'Item', color: 'text-amber-400' },
+const categoryConfig: Record<MemoryCategory, { icon: typeof Brain; label: [sv: string, en: string]; color: string }> = {
+  plot: { icon: BookOpen, label: ['Handling', 'Plot'], color: 'text-gold' },
+  npc: { icon: Users, label: ['Person', 'Person'], color: 'text-blue-400' },
+  world: { icon: Globe, label: ['Värld', 'World'], color: 'text-green-400' },
+  character: { icon: User, label: ['Karaktär', 'Character'], color: 'text-purple-400' },
+  item: { icon: Gem, label: ['Föremål', 'Item'], color: 'text-amber-400' },
 }
 
 const importanceDot: Record<MemoryImportance, string> = {
@@ -30,6 +31,7 @@ const importanceDot: Record<MemoryImportance, string> = {
 const categories: MemoryCategory[] = ['plot', 'npc', 'world', 'character', 'item']
 
 export function MemoryTab({ campaignId }: Props) {
+  const tr = useTr()
   const { rows: memories, loading } = useRealtimeTable<MemoryEntry>({ table: 'campaign_memories', campaignId })
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -97,7 +99,7 @@ export function MemoryTab({ campaignId }: Props) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Brain className="h-4 w-4 text-gold" />
-          <h3 className="text-sm font-medium text-parchment">DM Memory</h3>
+          <h3 className="text-sm font-medium text-parchment">{tr('DM-minne', 'DM memory')}</h3>
           <span className="text-xs text-gray-500">({memories.length})</span>
         </div>
         <button
@@ -105,18 +107,18 @@ export function MemoryTab({ campaignId }: Props) {
           className="inline-flex items-center gap-1 rounded-lg bg-gold/10 px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/20 transition-colors"
         >
           {showForm ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-          {showForm ? 'Cancel' : 'Add Memory'}
+          {showForm ? tr('Avbryt', 'Cancel') : tr('Lägg till', 'Add')}
         </button>
       </div>
 
       <p className="text-xs text-gray-500 leading-relaxed">
-        The AI uses these memories to stay consistent. Add corrections or important details the AI should remember.
+        {tr('Spelledaren använder minnena för att hålla ihop berättelsen. Rätta dem eller lägg till det som är viktigt.', 'The DM uses these memories to keep the story consistent. Correct them or add what matters.')}
       </p>
 
       {/* Filter bar */}
       <div className="flex gap-1 flex-wrap">
         <FilterButton active={filterCategory === 'all'} onClick={() => setFilterCategory('all')}>
-          All
+          {tr('Alla', 'All')}
         </FilterButton>
         {categories.map((cat) => {
           const cfg = categoryConfig[cat]
@@ -135,7 +137,7 @@ export function MemoryTab({ campaignId }: Props) {
           <textarea
             className={inputClass + ' resize-none'}
             rows={3}
-            placeholder="What should the AI remember? e.g. 'Eldrin is secretly working for the Shadow Guild'"
+            placeholder={tr('Vad ska spelledaren komma ihåg?', 'What should the DM remember?')}
             value={form.content}
             onChange={(e) => setForm({ ...form, content: e.target.value })}
             required
@@ -143,16 +145,16 @@ export function MemoryTab({ campaignId }: Props) {
           <div className="flex items-center gap-3">
             <select className={inputClass + ' w-auto'} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as MemoryCategory })}>
               {categories.map((c) => (
-                <option key={c} value={c}>{categoryConfig[c].label}</option>
+                <option key={c} value={c}>{tr(categoryConfig[c].label[0], categoryConfig[c].label[1])}</option>
               ))}
             </select>
             <select className={inputClass + ' w-auto'} value={form.importance} onChange={(e) => setForm({ ...form, importance: e.target.value as MemoryImportance })}>
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
+              <option value="high">{tr('Hög', 'High')}</option>
+              <option value="medium">{tr('Medel', 'Medium')}</option>
+              <option value="low">{tr('Låg', 'Low')}</option>
             </select>
             <button type="submit" className="rounded-lg bg-gold px-4 py-2 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors">
-              Save
+              {tr('Spara', 'Save')}
             </button>
           </div>
         </form>
@@ -160,8 +162,8 @@ export function MemoryTab({ campaignId }: Props) {
 
       {memories.length === 0 ? (
         <div className="py-6 text-center">
-          <Sparkles className="mx-auto mb-2 h-8 w-8 text-gold/20" />
-          <p className="text-sm text-gray-600">No memories yet. The AI will add them as you play, or add your own.</p>
+          <Sparkles className="mx-auto mb-2 h-8 w-8 text-gold" />
+          <p className="text-sm text-gray-600">{tr('Inga minnen än. De läggs till när du spelar. Du kan också skriva egna.', 'No memories yet. They are added as you play. You can also write your own.')}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -180,7 +182,7 @@ export function MemoryTab({ campaignId }: Props) {
                 >
                   {collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                   <Icon className={`h-3.5 w-3.5 ${cfg.color}`} />
-                  {cfg.label} ({items.length})
+                  {tr(cfg.label[0], cfg.label[1])} ({items.length})
                 </button>
                 {!collapsed && (
                   <div className="mt-1 space-y-1.5">
@@ -213,7 +215,7 @@ function FilterButton({ active, onClick, children }: { active: boolean; onClick:
   return (
     <button
       onClick={onClick}
-      className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+      className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
         active ? 'bg-gold/20 text-gold' : 'bg-navy/50 text-gray-500 hover:text-gray-400'
       }`}
     >
@@ -243,6 +245,7 @@ function MemoryCard({
   onDelete: () => void
   onImportanceChange: (imp: MemoryImportance) => void
 }) {
+  const tr = useTr()
   return (
     <div className="group rounded-lg border border-navy bg-dark-navy/50 p-3">
       {editing ? (
@@ -256,10 +259,10 @@ function MemoryCard({
           />
           <div className="flex gap-2">
             <button onClick={onSaveEdit} className="rounded bg-gold/20 px-2.5 py-1 text-xs text-gold hover:bg-gold/30">
-              <Check className="inline h-3 w-3" /> Save
+              <Check className="inline h-3 w-3" /> {tr('Spara', 'Save')}
             </button>
             <button onClick={onCancelEdit} className="rounded bg-navy px-2.5 py-1 text-xs text-gray-400 hover:text-parchment">
-              Cancel
+              {tr('Avbryt', 'Cancel')}
             </button>
           </div>
         </div>
@@ -273,23 +276,23 @@ function MemoryCard({
                 onImportanceChange(next)
               }}
               className={`mt-1 h-2 w-2 shrink-0 rounded-full ${importanceDot[memory.importance]}`}
-              aria-label={`Viktighet: ${memory.importance} — klicka för att ändra`}
+              aria-label={`${tr('Ändra viktighet', 'Change importance')}: ${memory.importance}`}
             />
             <div className="min-w-0">
               <p className="text-sm text-gray-300 leading-relaxed">{memory.content}</p>
-              <div className="mt-1 flex items-center gap-2 text-[10px] text-gray-600">
-                {memory.source === 'ai' && <span className="flex items-center gap-0.5"><Sparkles className="h-2.5 w-2.5" /> AI</span>}
-                {memory.source === 'user' && <span>Manual</span>}
+              <div className="mt-1 flex items-center gap-2 text-xs text-gray-600">
+                {memory.source === 'ai' && <span className="flex items-center gap-0.5"><Sparkles className="h-2.5 w-2.5" /> {tr('AI', 'AI')}</span>}
+                {memory.source === 'user' && <span>{tr('Egen', 'Your own')}</span>}
                 <span>·</span>
                 <span>{new Date(memory.created_at).toLocaleDateString()}</span>
               </div>
             </div>
           </div>
           <div className="flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button onClick={onStartEdit} className="rounded p-1 text-gray-600 hover:text-gold transition-colors focus-ring" aria-label="Redigera minne">
+            <button onClick={onStartEdit} className="rounded p-1 text-gray-600 hover:text-gold transition-colors focus-ring" aria-label={tr('Ändra minne', 'Edit memory')}>
               <Edit3 className="h-3 w-3" aria-hidden="true" />
             </button>
-            <button onClick={onDelete} className="rounded p-1 text-gray-600 hover:text-red-400 transition-colors focus-ring" aria-label="Radera minne">
+            <button onClick={onDelete} className="rounded p-1 text-gray-600 hover:text-red-400 transition-colors focus-ring" aria-label={tr('Ta bort minne', 'Delete memory')}>
               <Trash2 className="h-3 w-3" aria-hidden="true" />
             </button>
           </div>

@@ -54,7 +54,7 @@ export function SpeakingIndicator({ speaking, paused, onStop, onTogglePause, cur
         >
           <button
             onClick={onTogglePause}
-            className="shrink-0 text-gold/80 hover:text-gold transition-colors focus-ring"
+            className="shrink-0 text-gold hover:text-gold transition-colors focus-ring"
             aria-label={paused ? 'Fortsätt uppläsning' : 'Pausa uppläsning'}
           >
             <Volume2 className="h-4 w-4" aria-hidden="true" />
@@ -72,7 +72,7 @@ export function SpeakingIndicator({ speaking, paused, onStop, onTogglePause, cur
           </button>
 
           {truncated && (
-            <span className="min-w-0 flex-1 truncate font-body text-xs text-parchment/50 italic">
+            <span className="min-w-0 flex-1 truncate font-body text-xs text-parchment italic">
               {truncated}
             </span>
           )}

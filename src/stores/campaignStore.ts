@@ -7,6 +7,7 @@ type CampaignEditable = Partial<Pick<Campaign, 'name' | 'description' | 'setting
 interface CampaignState {
   campaigns: Campaign[]
   loading: boolean
+  error: boolean
   fetchCampaigns: () => Promise<void>
   createCampaign: (campaign: Pick<Campaign, 'name' | 'description' | 'setting' | 'character_name' | 'character_class' | 'dm_notes'>) => Promise<Campaign | null>
   updateCampaign: (id: string, updates: CampaignEditable) => Promise<Campaign | null>
@@ -16,6 +17,7 @@ interface CampaignState {
 export const useCampaignStore = create<CampaignState>((set, get) => ({
   campaigns: [],
   loading: false,
+  error: false,
 
   fetchCampaigns: async () => {
     set({ loading: true })
@@ -27,7 +29,7 @@ export const useCampaignStore = create<CampaignState>((set, get) => ({
     if (!error && data) {
       set({ campaigns: data as Campaign[] })
     }
-    set({ loading: false })
+    set({ loading: false, error: !!error })
   },
 
   createCampaign: async (campaign) => {

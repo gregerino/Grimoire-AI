@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   src: string
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function Lightbox({ src, alt, label, onClose }: Props) {
+  const tr = useTr()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
@@ -24,7 +26,7 @@ export function Lightbox({ src, alt, label, onClose }: Props) {
       <button
         className="absolute top-4 right-4 rounded-lg bg-black/60 p-2 text-gray-300 hover:text-white transition-colors"
         onClick={onClose}
-        aria-label="Stäng"
+        aria-label={tr('Stäng', 'Close')}
       >
         <X className="h-5 w-5" />
       </button>

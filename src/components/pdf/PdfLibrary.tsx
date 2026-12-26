@@ -3,6 +3,7 @@ import { FileText, Trash2, Loader2, CheckCircle, AlertCircle, RefreshCw } from '
 import { listPdfs, deletePdf } from '@/lib/api'
 import { PdfUpload } from './PdfUpload'
 import type { Pdf } from '@/types/database'
+import { useTr } from '@/lib/i18n'
 
 interface PdfLibraryProps {
   campaignId: string
@@ -16,6 +17,7 @@ const statusConfig = {
 }
 
 export function PdfLibrary({ campaignId, userId }: PdfLibraryProps) {
+  const tr = useTr()
   const [pdfs, setPdfs] = useState<Pdf[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -55,11 +57,11 @@ export function PdfLibrary({ campaignId, userId }: PdfLibraryProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-parchment">PDF Library</h2>
+        <h2 className="text-lg font-semibold text-parchment">{tr('PDF-filer', 'PDFs')}</h2>
         <button
           onClick={fetchPdfs}
           className="rounded p-1.5 text-gray-500 hover:bg-navy hover:text-parchment transition-colors focus-ring"
-          aria-label="Uppdatera PDF-lista"
+          aria-label={tr('Uppdatera listan', 'Refresh the list')}
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -77,7 +79,7 @@ export function PdfLibrary({ campaignId, userId }: PdfLibraryProps) {
         </div>
       ) : pdfs.length === 0 ? (
         <p className="py-4 text-center text-sm text-gray-500">
-          No PDFs uploaded yet. Upload a rulebook or adventure module to get started.
+          {tr('Inga PDF-filer än. Ladda upp en regelbok eller ett äventyr.', 'No PDFs yet. Upload a rulebook or an adventure.')}
         </p>
       ) : (
         <div className="space-y-2">
@@ -103,7 +105,7 @@ export function PdfLibrary({ campaignId, userId }: PdfLibraryProps) {
                 <button
                   onClick={() => handleDelete(pdf.id)}
                   className="rounded p-1.5 text-gray-500 hover:bg-navy hover:text-red-400 transition-colors focus-ring"
-                  aria-label={`Radera ${pdf.filename}`}
+                  aria-label={`${tr('Ta bort', 'Delete')} ${pdf.filename}`}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>

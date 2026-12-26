@@ -1,12 +1,14 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { Skull, ShieldCheck, HeartPulse } from 'lucide-react'
 import type { DeathSaves } from '@/types/combat'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   saves: DeathSaves
 }
 
 export function DeathSaveTracker({ saves }: Props) {
+  const tr = useTr()
   const isStabilized = saves.successes >= 3
   const isDead = saves.failures >= 3
 
@@ -14,7 +16,7 @@ export function DeathSaveTracker({ saves }: Props) {
     <motion.div
       role="status"
       aria-live="polite"
-      aria-label={`Death saves: ${saves.successes} lyckat, ${saves.failures} misslyckat${isStabilized ? ' — Stabiliserad' : ''}${isDead ? ' — Död' : ''}`}
+      aria-label={`${tr('Dödsräddningsslag', 'Death saving throws')}: ${saves.successes} ${tr('lyckade', 'successes')}, ${saves.failures} ${tr('misslyckade', 'failures')} ${isStabilized ? tr('– stabil', '– stable') : ''}${isDead ? tr('– död', '– dead') : ''}`}
       className="relative overflow-hidden rounded-xl border border-blood/30 bg-dark-navy p-4"
       animate={{
         borderColor: isDead
@@ -47,7 +49,7 @@ export function DeathSaveTracker({ saves }: Props) {
             <Skull className="h-4 w-4 text-red-400" />
           </motion.div>
           <span className="font-display text-xs font-bold uppercase tracking-wider text-red-400">
-            Death Saving Throws
+            {tr('Dödsräddningsslag', 'Death saving throws')}
           </span>
         </div>
 
@@ -74,7 +76,7 @@ export function DeathSaveTracker({ saves }: Props) {
                 <ShieldCheck className="h-5 w-5 text-green-400" />
               </motion.div>
               <span className="font-display text-sm font-bold tracking-wide text-green-400">
-                Stabilized
+                {tr('Stabil', 'Stable')}
               </span>
             </motion.div>
           ) : isDead ? (
@@ -92,7 +94,7 @@ export function DeathSaveTracker({ saves }: Props) {
                 <Skull className="h-5 w-5 text-red-400" />
               </motion.div>
               <span className="font-display text-sm font-bold tracking-wide text-red-400">
-                Dead
+                {tr('Död', 'Dead')}
               </span>
             </motion.div>
           ) : (
@@ -101,8 +103,8 @@ export function DeathSaveTracker({ saves }: Props) {
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5 w-16">
                   <HeartPulse className="h-3 w-3 text-green-500/70" />
-                  <span className="text-[10px] uppercase tracking-wider text-gray-600">
-                    Save
+                  <span className="text-xs uppercase tracking-wider text-gray-600">
+                    {tr('Spara', 'Save')}
                   </span>
                 </div>
                 <div className="flex gap-2">
@@ -140,8 +142,8 @@ export function DeathSaveTracker({ saves }: Props) {
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5 w-16">
                   <Skull className="h-3 w-3 text-red-500/70" />
-                  <span className="text-[10px] uppercase tracking-wider text-gray-600">
-                    Fail
+                  <span className="text-xs uppercase tracking-wider text-gray-600">
+                    {tr('Misslyckat', 'Failure')}
                   </span>
                 </div>
                 <div className="flex gap-2">

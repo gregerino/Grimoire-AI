@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { ExternalLink, UserCircle, Shield, Heart, Swords } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   onFinish: () => void
@@ -17,6 +18,7 @@ interface CharacterPreview {
 }
 
 export function CharacterStep({ onFinish, onBack, onSkip }: Props) {
+  const tr = useTr()
   const [synced, setSynced] = useState<CharacterPreview | null>(null)
   const [syncing, setSyncing] = useState(false)
 
@@ -41,10 +43,10 @@ export function CharacterStep({ onFinish, onBack, onSkip }: Props) {
       className="max-w-2xl mx-auto px-6 py-8"
     >
       <h2 className="font-display text-2xl font-bold text-parchment mb-2">
-        Din karaktär
+        {tr('Din karaktär', 'Your character')}
       </h2>
       <p className="font-body text-stone mb-8">
-        Koppla din karaktär från D&D Beyond eller skapa en direkt i kampanjen.
+        {tr('Koppla din karaktär från D&D Beyond eller skapa en i kampanjen.', 'Link your character from D&D Beyond or create one in the campaign.')}
       </p>
 
       {!synced ? (
@@ -64,10 +66,10 @@ export function CharacterStep({ onFinish, onBack, onSkip }: Props) {
             </div>
             <div className="text-left">
               <p className="font-ui text-sm font-semibold text-parchment">
-                {syncing ? 'Syncar...' : 'Synca från D&D Beyond'}
+                {syncing ? tr('Synkar', 'Syncing') : tr('Synka från D&D Beyond', 'Sync from D&D Beyond')}
               </p>
               <p className="font-body text-xs text-stone">
-                Importera karaktärsdata automatiskt
+                {tr('Hämtar karaktären automatiskt', 'Imports the character automatically')}
               </p>
             </div>
             {syncing && (
@@ -77,12 +79,12 @@ export function CharacterStep({ onFinish, onBack, onSkip }: Props) {
 
           <div className="flex items-center gap-4 text-stone">
             <div className="h-px flex-1 bg-navy" />
-            <span className="font-ui text-xs">eller</span>
+            <span className="font-ui text-xs">{tr('eller', 'or')}</span>
             <div className="h-px flex-1 bg-navy" />
           </div>
 
           <p className="font-body text-sm text-stone text-center">
-            Du kan skapa din karaktär manuellt när du startar kampanjen.
+            {tr('Du kan också skapa karaktären när du börjar spela.', 'You can also create the character when you start playing.')}
           </p>
         </div>
       ) : (
@@ -106,21 +108,21 @@ export function CharacterStep({ onFinish, onBack, onSkip }: Props) {
             <div className="flex items-center gap-2 rounded-lg bg-dark-navy/60 p-3">
               <Shield className="h-4 w-4 text-gold-dim" />
               <div>
-                <p className="font-ui text-[10px] text-stone uppercase tracking-wider">Klass</p>
+                <p className="font-ui text-xs text-stone uppercase tracking-wider">{tr('Klass', 'Class')}</p>
                 <p className="font-ui text-sm text-parchment">{synced.class}</p>
               </div>
             </div>
             <div className="flex items-center gap-2 rounded-lg bg-dark-navy/60 p-3">
               <Heart className="h-4 w-4 text-blood-light" />
               <div>
-                <p className="font-ui text-[10px] text-stone uppercase tracking-wider">Nivå</p>
+                <p className="font-ui text-xs text-stone uppercase tracking-wider">{tr('Nivå', 'Level')}</p>
                 <p className="font-ui text-sm text-parchment">{synced.level}</p>
               </div>
             </div>
             <div className="flex items-center gap-2 rounded-lg bg-dark-navy/60 p-3">
               <Swords className="h-4 w-4 text-mystic-light" />
               <div>
-                <p className="font-ui text-[10px] text-stone uppercase tracking-wider">Ras</p>
+                <p className="font-ui text-xs text-stone uppercase tracking-wider">{tr('Folk', 'Race')}</p>
                 <p className="font-ui text-sm text-parchment">{synced.race}</p>
               </div>
             </div>
@@ -130,14 +132,14 @@ export function CharacterStep({ onFinish, onBack, onSkip }: Props) {
 
       <div className="mt-10 flex items-center justify-between">
         <Button variant="ghost" onClick={onBack}>
-          Tillbaka
+          {tr('Tillbaka', 'Back')}
         </Button>
         <div className="flex gap-3">
           <Button variant="ghost" onClick={onSkip} className="text-stone">
-            Hoppa över
+            {tr('Hoppa över', 'Skip')}
           </Button>
           <Button onClick={onFinish}>
-            {synced ? 'Starta äventyret' : 'Fortsätt utan karaktär'}
+            {synced ? tr('Skapa kampanjen', 'Create the campaign') : tr('Fortsätt utan karaktär', 'Continue without a character')}
           </Button>
         </div>
       </div>

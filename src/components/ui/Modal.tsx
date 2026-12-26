@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   open: boolean
@@ -19,8 +20,11 @@ const sizeStyles = {
 }
 
 export function Modal({ open, onClose, title, children, size = 'md', footer }: Props) {
+  const tr = useTr()
   const overlayRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose })
   const previousFocusRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
@@ -30,14 +34,14 @@ export function Modal({ open, onClose, title, children, size = 'md', footer }: P
       dialogRef.current?.focus()
     })
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') closeRef.current()
     }
     document.addEventListener('keydown', handler)
     return () => {
       document.removeEventListener('keydown', handler)
       previousFocusRef.current?.focus()
     }
-  }, [open, onClose])
+  }, [open])
 
   const handleFocusTrap = useCallback((e: React.KeyboardEvent) => {
     if (e.key !== 'Tab' || !dialogRef.current) return
@@ -84,7 +88,7 @@ export function Modal({ open, onClose, title, children, size = 'md', footer }: P
             <h2 className="text-lg font-display font-semibold text-parchment">{title}</h2>
             <button
               onClick={onClose}
-              aria-label="Stäng"
+              aria-label={tr('Stäng', 'Close')}
               className="rounded-md p-1.5 text-stone hover:bg-navy hover:text-parchment transition-colors focus-ring"
             >
               <X className="h-4 w-4" />

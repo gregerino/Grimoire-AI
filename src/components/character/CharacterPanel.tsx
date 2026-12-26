@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase'
 import { ConditionBadge } from '@/components/combat/ConditionBadge'
 import { RestDialog } from '@/components/combat/RestDialog'
 import type { Condition } from '@/types/combat'
+import { useTr } from '@/lib/i18n'
 
 interface CharacterSheet {
   name: string
@@ -47,6 +48,7 @@ function mod(score: number): string {
 }
 
 export function CharacterPanel({ campaignId }: Props) {
+  const tr = useTr()
   const [character, setCharacter] = useState<CharacterSheet | null>(null)
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
@@ -100,7 +102,7 @@ export function CharacterPanel({ campaignId }: Props) {
       setShowDndbInput(false)
       setDndbUrl('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to sync from D&D Beyond')
+      setError(err instanceof Error ? err.message : tr('Synkningen från D&D Beyond misslyckades', 'The sync from D&D Beyond failed'))
     }
     setSyncing(false)
   }
@@ -112,7 +114,7 @@ export function CharacterPanel({ campaignId }: Props) {
       setCharacter(null)
       setShowDeleteConfirm(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove character')
+      setError(err instanceof Error ? err.message : tr('Karaktären kunde inte tas bort', 'The character could not be removed'))
     }
     setDeleting(false)
   }
@@ -124,7 +126,7 @@ export function CharacterPanel({ campaignId }: Props) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-5 w-5 animate-spin text-gold/50" />
+        <Loader2 className="h-5 w-5 animate-spin text-gold" />
       </div>
     )
   }
@@ -133,15 +135,15 @@ export function CharacterPanel({ campaignId }: Props) {
     return (
       <div className="space-y-4">
         <h3 className="text-xs font-medium uppercase tracking-wider text-gray-500">
-          Character Sheet
+          {tr('Karaktärsblad', 'Character sheet')}
         </h3>
         <div className="rounded-xl border border-dashed border-navy bg-dark-navy/50 p-5 text-center">
-          <Link className="mx-auto mb-3 h-8 w-8 text-gold/40" />
-          <p className="mb-1 text-sm font-medium text-parchment/80">
-            Connect your D&D Beyond character
+          <Link className="mx-auto mb-3 h-8 w-8 text-gold" />
+          <p className="mb-1 text-sm font-medium text-parchment">
+            {tr('Koppla din karaktär från D&D Beyond', 'Connect your D&D Beyond character')}
           </p>
           <p className="mb-4 text-xs text-gray-500">
-            Paste your character URL to sync stats, spells, equipment and more.
+            {tr('Klistra in länken till karaktären för att hämta egenskaper, besvärjelser och utrustning.', 'Paste the link to the character to import stats, spells and equipment.')}
           </p>
 
           <div className="mb-3">
@@ -160,11 +162,11 @@ export function CharacterPanel({ campaignId }: Props) {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-gold/20 border border-gold/30 px-3 py-2 text-sm text-gold transition-colors hover:bg-gold/30 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                {syncing ? 'Syncing...' : 'Sync'}
+                {syncing ? tr('Synkar', 'Syncing') : tr('Synka', 'Sync')}
               </button>
             </div>
-            <p className="mt-1.5 text-[10px] text-gray-600">
-              Character must be set to &quot;Public&quot; in D&D Beyond
+            <p className="mt-1.5 text-xs text-gray-600">
+              {tr('Karaktären måste vara ”Public” på D&D Beyond', 'The character must be “Public” on D&D Beyond')}
             </p>
           </div>
 
@@ -188,13 +190,13 @@ export function CharacterPanel({ campaignId }: Props) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-medium uppercase tracking-wider text-gray-500">
-          Character Sheet
+          {tr('Karaktärsblad', 'Character sheet')}
         </h3>
         <div className="flex items-center gap-1">
           <button
             onClick={() => setShowRestDialog(true)}
             className="rounded p-1 text-gray-600 transition-colors hover:text-gold focus-ring"
-            aria-label="Vila"
+            aria-label={tr('Vila', 'Rest')}
           >
             <Moon className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -202,7 +204,7 @@ export function CharacterPanel({ campaignId }: Props) {
             <button
               onClick={() => openDndbSheet(character.dndbeyondId!)}
               className="rounded p-1 text-gray-600 transition-colors hover:text-gold focus-ring"
-              aria-label="Öppna D&D Beyond karaktärsblad"
+              aria-label={tr('Öppna på D&D Beyond', 'Open on D&D Beyond')}
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -217,14 +219,14 @@ export function CharacterPanel({ campaignId }: Props) {
             }}
             disabled={syncing}
             className={`rounded p-1 transition-colors ${showDndbInput ? 'text-gold' : 'text-gray-600 hover:text-gold'} disabled:opacity-50`}
-            aria-label={character?.dndbeyondId ? 'Synka från D&D Beyond' : 'Koppla D&D Beyond'}
+            aria-label={character?.dndbeyondId ? tr('Synka från D&D Beyond', 'Sync from D&D Beyond') : tr('Koppla D&D Beyond', 'Link D&D Beyond')}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
           <button
             onClick={() => setShowDeleteConfirm(true)}
             className="rounded p-1 text-gray-600 transition-colors hover:text-red-400 focus-ring"
-            aria-label="Ta bort karaktär"
+            aria-label={tr('Ta bort karaktären', 'Delete the character')}
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -238,7 +240,7 @@ export function CharacterPanel({ campaignId }: Props) {
             <input
               type="text"
               placeholder="dndbeyond.com/characters/12345"
-              aria-label="D&D Beyond karaktärslänk"
+              aria-label={tr('Länk till karaktären på D&D Beyond', 'Link to the D&D Beyond character')}
               value={dndbUrl}
               onChange={(e) => setDndbUrl(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleDndbSync()}
@@ -249,10 +251,10 @@ export function CharacterPanel({ campaignId }: Props) {
               disabled={syncing || !dndbUrl.trim()}
               className="rounded-lg bg-gold/20 px-2 py-1 text-xs text-gold transition-colors hover:bg-gold/30 disabled:opacity-50"
             >
-              {syncing ? 'Syncing...' : 'Sync'}
+              {syncing ? tr('Synkar', 'Syncing') : tr('Synka', 'Sync')}
             </button>
           </div>
-          {error && <p className="mt-1 text-[10px] text-red-400">{error}</p>}
+          {error && <p className="mt-1 text-xs text-red-400">{error}</p>}
         </div>
       )}
 
@@ -260,7 +262,7 @@ export function CharacterPanel({ campaignId }: Props) {
       <div className="rounded-xl border border-navy bg-dark-navy p-3">
         <div className="text-sm font-bold text-parchment">{character.name}</div>
         <div className="text-xs text-gray-400">
-          Level {character.level} {character.race} {character.class}
+          {tr('Nivå', 'Level')} {character.level} {character.race} {character.class}
           {character.subclass && ` (${character.subclass})`}
         </div>
       </div>
@@ -270,12 +272,12 @@ export function CharacterPanel({ campaignId }: Props) {
         <div className="mb-1.5 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Heart className="h-3.5 w-3.5 text-red-400" />
-            <span className="text-[10px] uppercase tracking-wider text-gray-500">HP</span>
+            <span className="text-xs uppercase tracking-wider text-gray-500">{tr('HP', 'HP')}</span>
           </div>
           <span className="text-xs font-bold text-parchment">
             {character.hp.current}/{character.hp.max}
             {character.hp.temp > 0 && (
-              <span className="ml-1 text-blue-400">(+{character.hp.temp} temp)</span>
+              <span className="ml-1 text-blue-400">(+{character.hp.temp} {tr('tillfälliga)', 'temp)')}</span>
             )}
           </span>
         </div>
@@ -292,8 +294,8 @@ export function CharacterPanel({ campaignId }: Props) {
         <div className="rounded-xl border border-navy bg-dark-navy p-3">
           <div className="mb-2 flex items-center gap-1.5">
             <AlertCircle className="h-3.5 w-3.5 text-amber-400" />
-            <span className="text-[10px] uppercase tracking-wider text-gray-500">
-              Conditions
+            <span className="text-xs uppercase tracking-wider text-gray-500">
+              {tr('Tillstånd', 'Conditions')}
             </span>
           </div>
           <div className="flex flex-wrap gap-1">
@@ -309,12 +311,12 @@ export function CharacterPanel({ campaignId }: Props) {
         <div className="rounded-xl border border-navy bg-dark-navy p-3 text-center">
           <Shield className="mx-auto mb-1 h-4 w-4 text-blue-400" />
           <div className="text-lg font-bold text-parchment">{character.ac}</div>
-          <div className="text-[10px] uppercase tracking-wider text-gray-600">AC</div>
+          <div className="text-xs uppercase tracking-wider text-gray-600">{tr('AC', 'AC')}</div>
         </div>
         <div className="rounded-xl border border-navy bg-dark-navy p-3 text-center">
           <Footprints className="mx-auto mb-1 h-4 w-4 text-green-400" />
           <div className="text-lg font-bold text-parchment">{character.speed} ft</div>
-          <div className="text-[10px] uppercase tracking-wider text-gray-600">Speed</div>
+          <div className="text-xs uppercase tracking-wider text-gray-600">{tr('Hastighet', 'Speed')}</div>
         </div>
       </div>
 
@@ -322,9 +324,9 @@ export function CharacterPanel({ campaignId }: Props) {
       <div className="grid grid-cols-3 gap-1.5">
         {STAT_NAMES.map((stat) => (
           <div key={stat} className="rounded-lg border border-navy bg-dark-navy p-2 text-center">
-            <div className="text-[10px] font-medium text-gray-600">{stat}</div>
+            <div className="text-xs font-medium text-gray-600">{stat}</div>
             <div className="text-sm font-bold text-parchment">{character.stats[stat]}</div>
-            <div className="text-[10px] text-gold">{mod(character.stats[stat])}</div>
+            <div className="text-xs text-gold">{mod(character.stats[stat])}</div>
           </div>
         ))}
       </div>
@@ -355,7 +357,7 @@ export function CharacterPanel({ campaignId }: Props) {
       {/* Spell Slots */}
       {spellSlotEntries.length > 0 && (
         <CollapsibleSection
-          title="Spell Slots"
+          title={tr('Besvärjelseplatser', 'Spell slots')}
           icon={<BookOpen className="h-3.5 w-3.5 text-blue-400" />}
           expanded={expandedSection === 'spells'}
           onToggle={() => toggle('spells')}
@@ -363,7 +365,7 @@ export function CharacterPanel({ campaignId }: Props) {
           <div className="space-y-1.5">
             {spellSlotEntries.map((slot) => (
               <div key={slot.level} className="flex items-center gap-2">
-                <span className="w-8 text-[10px] text-gray-500">Lvl {slot.level}</span>
+                <span className="w-8 text-xs text-gray-500">{tr('Nivå', 'Level')} {slot.level}</span>
                 <div className="flex flex-1 gap-1">
                   {Array.from({ length: slot.max }, (_, i) => {
                     const available = i < slot.max - slot.used
@@ -383,12 +385,12 @@ export function CharacterPanel({ campaignId }: Props) {
                         className={`h-3 flex-1 rounded-full transition-colors cursor-pointer hover:opacity-80 ${
                           available ? 'bg-blue-500' : 'bg-navy'
                         }`}
-                        title={available ? 'Click to use slot' : 'Click to restore slot'}
+                        title={available ? tr('Använd platsen', 'Use the slot') : tr('Återställ platsen', 'Restore the slot')}
                       />
                     )
                   })}
                 </div>
-                <span className="text-[10px] text-gray-500">
+                <span className="text-xs text-gray-500">
                   {slot.max - slot.used}/{slot.max}
                 </span>
               </div>
@@ -411,7 +413,7 @@ export function CharacterPanel({ campaignId }: Props) {
                 <span className={spell.prepared ? 'text-gray-300' : 'text-gray-600'}>
                   {spell.name}
                 </span>
-                <span className="text-[10px] text-gray-600">
+                <span className="text-xs text-gray-600">
                   {spell.level === 0 ? 'C' : `L${spell.level}`}
                 </span>
               </div>
@@ -447,7 +449,7 @@ export function CharacterPanel({ campaignId }: Props) {
           <div className="space-y-0.5">
             {character.equipment.map((item, i) => (
               <div key={i} className="flex items-center gap-1.5 text-xs text-gray-400">
-                {item.equipped && <span className="text-[10px] text-green-400">E</span>}
+                {item.equipped && <span className="text-xs text-green-400">E</span>}
                 <span>{item.name}</span>
               </div>
             ))}
@@ -480,23 +482,23 @@ export function CharacterPanel({ campaignId }: Props) {
       {showDeleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-xs rounded-xl border border-navy bg-dark-navy p-5 shadow-xl">
-            <h4 className="mb-2 text-sm font-semibold text-parchment">Ta bort karaktär?</h4>
+            <h4 className="mb-2 text-sm font-semibold text-parchment">{tr('Ta bort karaktären?', 'Delete the character?')}</h4>
             <p className="mb-5 text-xs text-gray-400">
-              Karaktärsbladet tas bort permanent och du kan koppla in en ny karaktär.
+              {tr('Karaktärsbladet tas bort. Du kan koppla en ny karaktär efteråt.', 'The character sheet is removed. You can link a new character afterwards.')}
             </p>
             <div className="flex gap-2">
               <button
                 onClick={() => setShowDeleteConfirm(false)}
                 className="flex-1 rounded-lg border border-navy px-3 py-2 text-xs text-gray-400 transition-colors hover:border-gray-500 hover:text-gray-300"
               >
-                Avbryt
+                {tr('Avbryt', 'Cancel')}
               </button>
               <button
                 onClick={handleDelete}
                 disabled={deleting}
                 className="flex-1 rounded-lg bg-red-500/20 border border-red-500/30 px-3 py-2 text-xs text-red-400 transition-colors hover:bg-red-500/30 disabled:opacity-50"
               >
-                {deleting ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : 'Ta bort'}
+                {deleting ? <Loader2 className="mx-auto h-3.5 w-3.5 animate-spin" /> : tr('Ta bort', 'Delete')}
               </button>
             </div>
           </div>
@@ -543,7 +545,7 @@ function CurrencyBadge({ label, value, color }: { label: string; value: number; 
   return (
     <div className="text-center">
       <div className={`text-sm font-bold ${color}`}>{value}</div>
-      <div className="text-[10px] text-gray-600">{label}</div>
+      <div className="text-xs text-gray-600">{label}</div>
     </div>
   )
 }

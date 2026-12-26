@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { Upload, FileText, X, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   onNext: () => void
@@ -15,6 +16,7 @@ interface UploadedFile {
 }
 
 export function RulebookStep({ onNext, onBack, onSkip }: Props) {
+  const tr = useTr()
   const [files, setFiles] = useState<UploadedFile[]>([])
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -44,10 +46,10 @@ export function RulebookStep({ onNext, onBack, onSkip }: Props) {
       className="max-w-2xl mx-auto px-6 py-8"
     >
       <h2 className="font-display text-2xl font-bold text-parchment mb-2">
-        Ladda upp dina regelböcker
+        {tr('Ladda upp dina regelböcker', 'Upload your rulebooks')}
       </h2>
       <p className="font-body text-stone mb-2">
-        Grimoire läser dina PDF:er och använder dem som referens under spelet.
+        {tr('Grimoire läser dina PDF-filer och slår i dem under spelet.', 'Grimoire reads your PDFs and looks things up in them during play.')}
       </p>
 
       <div className="rounded-lg border border-navy bg-midnight/50 p-4 mb-8">
@@ -55,12 +57,10 @@ export function RulebookStep({ onNext, onBack, onSkip }: Props) {
           <BookOpen className="h-5 w-5 text-gold mt-0.5 shrink-0" />
           <div>
             <p className="font-ui text-sm text-parchment-dark font-medium mb-1">
-              Hur fungerar det?
+              {tr('Hur fungerar det?', 'How does it work?')}
             </p>
             <p className="font-body text-xs text-stone leading-relaxed">
-              När du laddar upp en regelbok (t.ex. Player's Handbook) delar Grimoire upp den i
-              sökbara delar. Under spelets gång kan AI:n slå upp regler, besvärjelser och monster
-              direkt från dina böcker — som en spelledare med perfekt minne.
+              {tr('Regelboken delas upp i sökbara delar. Under spelet kan spelledaren slå upp regler, besvärjelser och monster i den.', 'The rulebook is split into searchable parts. During play the DM can look up rules, spells and monsters in it.')}
             </p>
           </div>
         </div>
@@ -97,10 +97,10 @@ export function RulebookStep({ onNext, onBack, onSkip }: Props) {
         />
         <Upload className={`h-8 w-8 mb-3 ${dragging ? 'text-gold' : 'text-mist'}`} />
         <p className="font-ui text-sm text-parchment-dark mb-1">
-          Dra och släpp PDF:er här
+          {tr('Dra PDF-filer hit', 'Drag PDFs here')}
         </p>
         <p className="font-body text-xs text-stone">
-          Eller klicka för att välja filer
+          {tr('Eller klicka för att välja', 'Or click to choose')}
         </p>
       </div>
 
@@ -133,14 +133,14 @@ export function RulebookStep({ onNext, onBack, onSkip }: Props) {
 
       <div className="mt-10 flex items-center justify-between">
         <Button variant="ghost" onClick={onBack}>
-          Tillbaka
+          {tr('Tillbaka', 'Back')}
         </Button>
         <div className="flex gap-3">
           <Button variant="ghost" onClick={onSkip} className="text-stone">
-            Hoppa över
+            {tr('Hoppa över', 'Skip')}
           </Button>
           <Button onClick={onNext}>
-            {files.length > 0 ? 'Fortsätt' : 'Fortsätt utan böcker'}
+            {files.length > 0 ? tr('Fortsätt', 'Continue') : tr('Fortsätt utan böcker', 'Continue without books')}
           </Button>
         </div>
       </div>

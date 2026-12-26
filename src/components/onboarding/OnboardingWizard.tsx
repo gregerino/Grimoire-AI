@@ -7,6 +7,7 @@ import { WelcomeStep } from './steps/WelcomeStep'
 import { CampaignStep } from './steps/CampaignStep'
 import { RulebookStep } from './steps/RulebookStep'
 import { CharacterStep } from './steps/CharacterStep'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   onComplete: (campaignId: string) => void
@@ -21,6 +22,7 @@ const SETTING_LABELS: Record<string, string> = {
 }
 
 export function OnboardingWizard({ onComplete, onClose }: Props) {
+  const tr = useTr()
   const { step, nextStep, prevStep, updateData, data, setStep } = useOnboardingStore()
   const { createCampaign } = useCampaignStore()
 
@@ -51,7 +53,7 @@ export function OnboardingWizard({ onComplete, onClose }: Props) {
       <button
         onClick={() => { setStep(0); onClose() }}
         className="absolute top-4 right-4 z-10 rounded-lg p-2 text-stone hover:text-parchment hover:bg-navy/50 transition-colors focus-ring"
-        aria-label="Stäng"
+        aria-label={tr('Stäng', 'Close')}
       >
         <X className="h-5 w-5" />
       </button>
