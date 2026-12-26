@@ -11,12 +11,12 @@ async function noSidewaysScroll(page: Page) {
 
 /** The field is on screen and is what a click at its centre reaches. */
 async function inputReachable(page: Page) {
-  const reached = await input(page).evaluate((el) => {
+  // The page reacts to a new window size a moment later.
+  await expect.poll(() => input(page).evaluate((el) => {
     const box = el.getBoundingClientRect()
     const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
     return hit === el && box.bottom <= window.innerHeight && box.width > 120
-  })
-  expect(reached).toBe(true)
+  })).toBe(true)
 }
 
 /** Text on plain surfaces: computed colours against the nearest solid background. */
