@@ -3,7 +3,7 @@ import {
   Search, X, Plus, MapPin, Users, ScrollText,
   Pencil, StickyNote, Eye, Image, Loader2, Navigation, Maximize2,
   Castle, Swords, TreePine, Landmark, Waves, Shield, Church, Home,
-  Mountain, Building2,
+  Mountain, Building2, Moon, Sun,
 } from 'lucide-react'
 import { Lightbox } from '@/components/ui/Lightbox'
 import Fuse from 'fuse.js'
@@ -12,34 +12,40 @@ import { useWorldStore } from '@/stores/worldStore'
 import { useTimeStore } from '@/stores/timeStore'
 import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { generateImage } from '@/lib/api'
+import { useTr } from '@/lib/i18n'
+import { dispositionLabel, questStatusLabel } from '@/lib/labels'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { WorldLocation, LocationType, LocationStatus, Npc, Quest } from '@/types/database'
 
+type Label = [sv: string, en: string]
+
 interface Props {
   campaignId: string
   sessionId: string | null
+  /** Places found after this time are marked as new. */
+  newSince?: string | null
 }
 
-const TYPE_CONFIG: Record<LocationType, { icon: typeof Castle; label: string }> = {
-  city: { icon: Castle, label: 'Stad' },
-  dungeon: { icon: Swords, label: 'Dungeon' },
-  forest: { icon: TreePine, label: 'Skog' },
-  ruin: { icon: Landmark, label: 'Ruin' },
-  sea: { icon: Waves, label: 'Hav' },
-  fort: { icon: Shield, label: 'Fort' },
-  temple: { icon: Church, label: 'Tempel' },
-  village: { icon: Home, label: 'By' },
-  region: { icon: Mountain, label: 'Region' },
-  wilderness: { icon: TreePine, label: 'Vildmark' },
-  building: { icon: Building2, label: 'Byggnad' },
+const TYPE_CONFIG: Record<LocationType, { icon: typeof Castle; label: Label }> = {
+  city: { icon: Castle, label: ['Stad', 'City'] },
+  dungeon: { icon: Swords, label: ['Grotta', 'Dungeon'] },
+  forest: { icon: TreePine, label: ['Skog', 'Forest'] },
+  ruin: { icon: Landmark, label: ['Ruin', 'Ruin'] },
+  sea: { icon: Waves, label: ['Hav', 'Sea'] },
+  fort: { icon: Shield, label: ['Fästning', 'Fort'] },
+  temple: { icon: Church, label: ['Tempel', 'Temple'] },
+  village: { icon: Home, label: ['By', 'Village'] },
+  region: { icon: Mountain, label: ['Region', 'Region'] },
+  wilderness: { icon: TreePine, label: ['Vildmark', 'Wilderness'] },
+  building: { icon: Building2, label: ['Byggnad', 'Building'] },
 }
 
-const STATUS_CONFIG: Record<LocationStatus, { color: string; dot: string; label: string; variant: 'default' | 'gold' | 'success' | 'mystic' }> = {
-  undiscovered: { color: 'text-gray-500', dot: 'bg-gray-500', label: 'Ej upptäckt', variant: 'default' },
-  known: { color: 'text-amber-400', dot: 'bg-amber-400', label: 'Känd', variant: 'gold' },
-  visited: { color: 'text-blue-400', dot: 'bg-blue-400', label: 'Besökt', variant: 'mystic' },
-  completed: { color: 'text-green-400', dot: 'bg-green-400', label: 'Avslutad', variant: 'success' },
+const STATUS_CONFIG: Record<LocationStatus, { color: string; dot: string; label: Label; variant: 'default' | 'gold' | 'success' | 'mystic' }> = {
+  undiscovered: { color: 'text-gray-500', dot: 'bg-gray-500', label: ['Ej upptäckt', 'Undiscovered'], variant: 'default' },
+  known: { color: 'text-amber-400', dot: 'bg-amber-400', label: ['Känd', 'Known'], variant: 'gold' },
+  visited: { color: 'text-blue-400', dot: 'bg-blue-400', label: ['Besökt', 'Visited'], variant: 'mystic' },
+  completed: { color: 'text-green-400', dot: 'bg-green-400', label: ['Avslutad', 'Completed'], variant: 'success' },
 }
 
 const TYPE_FILTERS: (LocationType | 'all')[] = ['all', 'city', 'dungeon', 'forest', 'ruin', 'fort', 'temple', 'village', 'sea']
@@ -49,7 +55,8 @@ function isDayTime(hour: number): boolean {
   return hour >= 6 && hour < 20
 }
 
-export function LocationList({ campaignId, sessionId }: Props) {
+export function LocationList({ campaignId, sessionId, newSince }: Props) {
+  const tr = useTr()
   const { locations, setLocations, currentLocationId, selectedLocationId, setSelectedLocationId, search, setSearch, filterType, setFilterType, filterStatus, setFilterStatus } = useWorldStore()
   const worldTime = useTimeStore((s) => s.worldTime)
   const { rows } = useRealtimeTable<WorldLocation>({ table: 'world_locations', campaignId })
@@ -73,10 +80,9 @@ export function LocationList({ campaignId, sessionId }: Props) {
     if (filterType !== 'all') {
       result = result.filter((l) => l.type === filterType)
     }
-    if (filterStatus !== 'all') {
-      result = result.filter((l) => l.status === filterStatus)
-    }
-    return result.sort((a, b) => {
+    // Undiscovered places are only listed when the player asks for them.
+    result = result.filter((l) => (filterStatus === 'all' ? l.status !== 'undiscovered' : l.status === filterStatus))
+    return [...result].sort((a, b) => {
       if (a.id === currentLocationId) return -1
       if (b.id === currentLocationId) return 1
       const statusOrder: Record<LocationStatus, number> = { visited: 0, known: 1, undiscovered: 2, completed: 3 }
@@ -149,7 +155,9 @@ export function LocationList({ campaignId, sessionId }: Props) {
   }
 
   const handleTravel = async (loc: WorldLocation) => {
-    await supabase.from('campaigns').update({ current_location_id: loc.id }).eq('id', campaignId)
+    const { error } = await supabase.from('campaigns').update({ current_location_id: loc.id }).eq('id', campaignId)
+    if (error) return
+    useWorldStore.getState().setCurrentLocationId(loc.id)
     await handleUpdateStatus(loc, 'visited')
   }
 
@@ -180,13 +188,13 @@ export function LocationList({ campaignId, sessionId }: Props) {
       {/* Header */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium text-gray-500">{locations.length} platser</h3>
+          <h3 className="text-sm font-medium text-gray-500">{tr('Kända platser', 'Known places')}: {locations.filter((l) => l.status !== 'undiscovered').length}</h3>
           <button
             onClick={() => setShowForm(!showForm)}
             className="inline-flex items-center gap-1 rounded-lg bg-gold/10 px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/20 transition-colors"
           >
             {showForm ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-            {showForm ? 'Avbryt' : 'Lägg till'}
+            {showForm ? tr('Avbryt', 'Cancel') : tr('Lägg till', 'Add')}
           </button>
         </div>
 
@@ -197,8 +205,8 @@ export function LocationList({ campaignId, sessionId }: Props) {
             <input
               type="text"
               className={inputClass + ' pl-9'}
-              placeholder="Sök plats..."
-              aria-label="Sök bland platser"
+              placeholder={tr('Sök plats', 'Search places')}
+              aria-label={tr('Sök plats', 'Search places')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -206,7 +214,7 @@ export function LocationList({ campaignId, sessionId }: Props) {
               <button
                 onClick={() => setSearch('')}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-400 focus-ring"
-                aria-label="Rensa sökning"
+                aria-label={tr('Rensa sökning', 'Clear search')}
               >
                 <X className="h-3 w-3" aria-hidden="true" />
               </button>
@@ -221,13 +229,13 @@ export function LocationList({ campaignId, sessionId }: Props) {
               <button
                 key={t}
                 onClick={() => setFilterType(t)}
-                className={`rounded-lg px-2 py-1 text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                className={`rounded-lg px-2 py-1 text-xs font-medium uppercase tracking-wider transition-colors ${
                   filterType === t
                     ? 'bg-navy text-parchment'
                     : 'text-gray-600 hover:text-gray-400'
                 }`}
               >
-                {t === 'all' ? 'Alla' : TYPE_CONFIG[t]?.label ?? t}
+                {t === 'all' ? tr('Alla', 'All') : tr(...TYPE_CONFIG[t].label)}
               </button>
             ))}
           </div>
@@ -240,13 +248,13 @@ export function LocationList({ campaignId, sessionId }: Props) {
               <button
                 key={s}
                 onClick={() => setFilterStatus(s)}
-                className={`rounded-lg px-2 py-1 text-[10px] font-medium uppercase tracking-wider transition-colors ${
+                className={`rounded-lg px-2 py-1 text-xs font-medium uppercase tracking-wider transition-colors ${
                   filterStatus === s
                     ? 'bg-navy text-parchment'
                     : 'text-gray-600 hover:text-gray-400'
                 }`}
               >
-                {s === 'all' ? 'Status' : STATUS_CONFIG[s]?.label ?? s}
+                {s === 'all' ? tr('Alla kända', 'All known') : tr(...STATUS_CONFIG[s].label)}
               </button>
             ))}
           </div>
@@ -256,14 +264,14 @@ export function LocationList({ campaignId, sessionId }: Props) {
       {/* Add form */}
       {showForm && (
         <form onSubmit={handleAdd} className="space-y-3 rounded-xl border border-navy bg-dark-navy p-4">
-          <input className={inputClass} placeholder="Platsnamn *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <input className={inputClass} placeholder={tr('Platsnamn', 'Name of the place')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           <select className={inputClass + ' w-auto'} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as LocationType })}>
             {Object.entries(TYPE_CONFIG).map(([value, { label }]) => (
-              <option key={value} value={value}>{label}</option>
+              <option key={value} value={value}>{tr(...label)}</option>
             ))}
           </select>
-          <textarea className={inputClass + ' resize-none'} rows={2} placeholder="Beskrivning" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <button type="submit" className="rounded-lg bg-gold px-4 py-2 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors">Lägg till</button>
+          <textarea className={inputClass + ' resize-none'} rows={2} placeholder={tr('Beskrivning', 'Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <button type="submit" className="rounded-lg bg-gold px-4 py-2 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors">{tr('Lägg till', 'Add')}</button>
         </form>
       )}
 
@@ -271,13 +279,13 @@ export function LocationList({ campaignId, sessionId }: Props) {
       {locations.length === 0 ? (
         <EmptyState
           icon={<MapPin className="h-10 w-10" />}
-          title="Inga platser ännu"
-          description="Platser du besöker eller hör talas om dyker upp här. Lägg till manuellt eller låt DM:en skapa dem under spel."
-          cta="Lägg till plats"
+          title={tr('Inga platser än', 'No places yet')}
+          description={tr('Platser du besöker eller hör talas om hamnar här. Du kan också lägga till egna.', 'Places you visit or hear about appear here. You can also add your own.')}
+          cta={tr('Lägg till plats', 'Add a place')}
           onAction={() => setShowForm(true)}
         />
       ) : filtered.length === 0 ? (
-        <p className="py-4 text-center text-sm text-gray-600">Inga platser matchar din sökning.</p>
+        <p className="py-4 text-center text-sm text-gray-600">{tr('Ingen plats passar in på sökningen.', 'No place matches the search.')}</p>
       ) : (
         <div className="space-y-2">
           {filtered.map((loc) => (
@@ -285,6 +293,7 @@ export function LocationList({ campaignId, sessionId }: Props) {
               key={loc.id}
               location={loc}
               isCurrent={loc.id === currentLocationId}
+              isNew={!!newSince && loc.created_at >= newSince}
               isDay={isDayTime(worldTime.hour)}
               npcCount={getNpcsAtLocation(loc).length}
               questCount={getQuestsAtLocation(loc).length}
@@ -300,6 +309,7 @@ export function LocationList({ campaignId, sessionId }: Props) {
 function LocationCard({
   location,
   isCurrent,
+  isNew,
   isDay,
   npcCount,
   questCount,
@@ -307,11 +317,13 @@ function LocationCard({
 }: {
   location: WorldLocation
   isCurrent: boolean
+  isNew: boolean
   isDay: boolean
   npcCount: number
   questCount: number
   onClick: () => void
 }) {
+  const tr = useTr()
   const typeConf = TYPE_CONFIG[location.type] || TYPE_CONFIG.building
   const statusConf = STATUS_CONFIG[location.status] || STATUS_CONFIG.undiscovered
   const Icon = typeConf.icon
@@ -319,7 +331,10 @@ function LocationCard({
   return (
     <div
       onClick={onClick}
-      className={`group cursor-pointer rounded-xl border bg-dark-navy p-3 transition-all hover:border-gold/20 hover:shadow-card-hover ${
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
+      role="button"
+      tabIndex={0}
+      className={`group cursor-pointer rounded-md border bg-midnight/40 p-3 focus-ring transition-all hover:border-gold/20 hover:shadow-card-hover ${
         isCurrent ? 'border-gold/30' : 'border-navy'
       }`}
     >
@@ -335,14 +350,15 @@ function LocationCard({
             <span className={`h-2 w-2 shrink-0 rounded-full ${statusConf.dot}`} />
             <span className="font-medium text-parchment truncate">{location.name}</span>
             {isCurrent && (
-              <span className="shrink-0 rounded bg-gold/20 px-1.5 py-0.5 text-[10px] font-medium text-gold">
-                HÄR
+              <span className="shrink-0 rounded bg-gold/20 px-1.5 py-0.5 text-xs font-medium text-gold">
+                {tr('Här', 'Here')}
               </span>
             )}
+            {isNew && <span className="shrink-0 rounded border border-gold/50 px-1.5 text-xs text-gold">{tr('Ny', 'New')}</span>}
           </div>
 
           <div className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500">
-            <span>{typeConf.label}</span>
+            <span>{tr(...typeConf.label)}</span>
             {location.description && (
               <>
                 <span className="text-gray-700">·</span>
@@ -353,22 +369,22 @@ function LocationCard({
         </div>
 
         {/* Day/night indicator */}
-        <span className="shrink-0 text-sm" title={isDay ? 'Dag' : 'Natt'}>
-          {isDay ? '☀️' : '🌙'}
+        <span className="shrink-0 text-sm" title={isDay ? tr('Dag', 'Day') : tr('Natt', 'Night')}>
+          {isDay ? <Sun className="h-4 w-4 text-stone" strokeWidth={1.5} /> : <Moon className="h-4 w-4 text-stone" strokeWidth={1.5} />}
         </span>
       </div>
 
       {/* Footer */}
       <div className="mt-2 flex items-center gap-2">
-        <Badge variant={statusConf.variant} size="sm" dot>{statusConf.label}</Badge>
+        <Badge variant={statusConf.variant} size="sm" dot>{tr(...statusConf.label)}</Badge>
         {npcCount > 0 && (
-          <span className="flex items-center gap-0.5 text-[10px] text-gray-500">
+          <span className="flex items-center gap-0.5 text-xs text-gray-500">
             <Users className="h-3 w-3" />
             {npcCount}
           </span>
         )}
         {questCount > 0 && (
-          <span className="flex items-center gap-0.5 text-[10px] text-gray-500">
+          <span className="flex items-center gap-0.5 text-xs text-gray-500">
             <ScrollText className="h-3 w-3" />
             {questCount}
           </span>
@@ -407,6 +423,7 @@ function LocationDetail({
   onGenerateImage: () => void
   onTravel: () => void
 }) {
+  const tr = useTr()
   const typeConf = TYPE_CONFIG[location.type] || TYPE_CONFIG.building
   const statusConf = STATUS_CONFIG[location.status] || STATUS_CONFIG.undiscovered
   const Icon = typeConf.icon
@@ -422,13 +439,6 @@ function LocationDetail({
     setEditDesc(location.description ?? '')
     setEditType(location.type)
   }, [location])
-
-  useEffect(() => {
-    if (!location.image_url && !generatingImage) {
-      onGenerateImage()
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.id])
 
   const handleSaveEdit = () => {
     if (editName.trim() !== location.name) onSaveField(location, 'name', editName.trim())
@@ -453,7 +463,7 @@ function LocationDetail({
         onClick={onBack}
         className="flex items-center gap-1 text-xs text-gray-500 hover:text-parchment transition-colors"
       >
-        ← Tillbaka
+        {tr('Tillbaka', 'Back')}
       </button>
 
       {/* Header */}
@@ -471,16 +481,16 @@ function LocationDetail({
             {editing ? (
               <select className={inputClass + ' w-auto text-xs py-1'} value={editType} onChange={(e) => setEditType(e.target.value as LocationType)}>
                 {Object.entries(TYPE_CONFIG).map(([val, { label }]) => (
-                  <option key={val} value={val}>{label}</option>
+                  <option key={val} value={val}>{tr(...label)}</option>
                 ))}
               </select>
             ) : (
-              <span>{typeConf.label}</span>
+              <span>{tr(...typeConf.label)}</span>
             )}
             <span className="text-gray-700">·</span>
-            <Badge variant={statusConf.variant} size="sm" dot>{statusConf.label}</Badge>
+            <Badge variant={statusConf.variant} size="sm" dot>{tr(...statusConf.label)}</Badge>
             <span className="text-gray-700">·</span>
-            <span>{isDay ? '☀️ Dag' : '🌙 Natt'}</span>
+            <span>{isDay ? tr('Dag', 'Day') : tr('Natt', 'Night')}</span>
           </div>
         </div>
       </div>
@@ -506,19 +516,14 @@ function LocationDetail({
           )}
         </>
       ) : (
-        <div className="w-full h-24 border-2 border-dashed border-navy rounded-lg flex flex-col items-center justify-center gap-1.5">
-          {generatingImage ? (
-            <>
-              <Loader2 className="h-5 w-5 text-gray-500 animate-spin" />
-              <span className="text-xs text-gray-500">Genererar...</span>
-            </>
-          ) : (
-            <>
-              <Image className="h-5 w-5 text-gray-500" />
-              <span className="text-xs text-gray-500">Generera bild</span>
-            </>
-          )}
-        </div>
+        <button
+          onClick={onGenerateImage}
+          disabled={generatingImage}
+          className="flex w-full items-center justify-center gap-2 rounded-md py-3 text-sm text-stone hover:text-parchment focus-ring"
+        >
+          {generatingImage ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Image className="h-4 w-4" aria-hidden="true" />}
+          {generatingImage ? tr('Skapar bild', 'Creating picture') : tr('Skapa bild', 'Create picture')}
+        </button>
       )}
 
       {/* Description */}
@@ -528,14 +533,14 @@ function LocationDetail({
           rows={3}
           value={editDesc}
           onChange={(e) => setEditDesc(e.target.value)}
-          placeholder="Beskrivning..."
+          placeholder={tr('Beskrivning', 'Description')}
         />
       ) : location.description ? (
         <p className="text-sm text-gray-300 leading-relaxed font-body italic">
           {location.description}
         </p>
       ) : (
-        <p className="text-sm text-gray-600 italic">Ingen beskrivning.</p>
+        <p className="text-sm text-gray-600 italic">{tr('Ingen beskrivning.', 'No description.')}</p>
       )}
 
       {/* Status selector */}
@@ -546,13 +551,13 @@ function LocationDetail({
             <button
               key={s}
               onClick={() => onUpdateStatus(location, s)}
-              className={`rounded-lg px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-wider transition-colors border ${
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-medium uppercase tracking-wider transition-colors border ${
                 location.status === s
                   ? `${conf.color} border-current bg-current/10`
                   : 'text-gray-600 border-transparent hover:text-gray-400'
               }`}
             >
-              {conf.label}
+              {tr(...conf.label)}
             </button>
           ))}
         </div>
@@ -562,11 +567,11 @@ function LocationDetail({
       <div className="flex items-center gap-3 text-xs text-gray-500">
         <span className="flex items-center gap-1">
           <Eye className="h-3 w-3" />
-          Besökt {location.visit_count} {location.visit_count === 1 ? 'gång' : 'gånger'}
+          {tr('Besök', 'Visits')}: {location.visit_count}
         </span>
         {location.danger_level > 1 && (
           <span className="text-amber-500">
-            {'☠'.repeat(location.danger_level)} Fara {location.danger_level}/5
+            {tr('Fara', 'Danger')} {location.danger_level}/5
           </span>
         )}
       </div>
@@ -576,7 +581,7 @@ function LocationDetail({
         <div>
           <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1.5 flex items-center gap-1">
             <Users className="h-3 w-3" />
-            NPCer ({npcs.length})
+            {tr('Personer', 'People')} ({npcs.length})
           </h4>
           <div className="space-y-1">
             {npcs.map((npc) => (
@@ -587,16 +592,16 @@ function LocationDetail({
                 {npc.portrait_url ? (
                   <img src={npc.portrait_url} alt={npc.name} className="h-6 w-6 rounded object-cover border border-navy" />
                 ) : (
-                  <div className="flex h-6 w-6 items-center justify-center rounded border border-navy bg-navy text-[10px] font-display text-gold/40">
+                  <div className="flex h-6 w-6 items-center justify-center rounded border border-navy bg-navy text-xs font-display text-gold">
                     {npc.name.charAt(0)}
                   </div>
                 )}
                 <span className="text-sm text-parchment truncate">{npc.name}</span>
                 {npc.occupation && <span className="text-xs text-gray-500 truncate">{npc.occupation}</span>}
-                <span className={`ml-auto text-[10px] ${
+                <span className={`ml-auto text-xs ${
                   npc.disposition === 'friendly' ? 'text-green-400' : npc.disposition === 'hostile' ? 'text-red-400' : 'text-gray-500'
                 }`}>
-                  {npc.disposition === 'friendly' ? 'Vänlig' : npc.disposition === 'hostile' ? 'Fientlig' : 'Neutral'}
+                  {dispositionLabel(npc.disposition, tr)}
                 </span>
               </div>
             ))}
@@ -609,7 +614,7 @@ function LocationDetail({
         <div>
           <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1.5 flex items-center gap-1">
             <ScrollText className="h-3 w-3" />
-            Uppdrag ({quests.length})
+            {tr('Uppdrag', 'Quests')} ({quests.length})
           </h4>
           <div className="space-y-1">
             {quests.map((q) => (
@@ -618,7 +623,7 @@ function LocationDetail({
                   q.status === 'active' ? 'bg-blue-400' : q.status === 'completed' ? 'bg-green-400' : q.status === 'failed' ? 'bg-red-400' : 'bg-amber-400'
                 }`} />
                 <span className="text-sm text-parchment truncate">{q.title}</span>
-                <span className="ml-auto text-[10px] text-gray-500 capitalize">{q.status}</span>
+                <span className="ml-auto text-xs text-gray-500 capitalize">{questStatusLabel(q.status, tr)}</span>
               </div>
             ))}
           </div>
@@ -629,7 +634,7 @@ function LocationDetail({
       <div>
         <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1.5 flex items-center gap-1">
           <StickyNote className="h-3 w-3" />
-          Noteringar
+          {tr('Anteckningar', 'Notes')}
         </h4>
         {(location.notes || []).length > 0 && (
           <div className="space-y-1 mb-2">
@@ -639,7 +644,7 @@ function LocationDetail({
                 <button
                   onClick={() => onRemoveNote(location, i)}
                   className="shrink-0 text-gray-600 hover:text-red-400 transition-colors focus-ring"
-                  aria-label="Ta bort notering"
+                  aria-label={tr('Ta bort anteckning', 'Remove note')}
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                 </button>
@@ -650,8 +655,8 @@ function LocationDetail({
         <form onSubmit={handleAddNote} className="flex gap-2">
           <input
             className={inputClass + ' flex-1'}
-            placeholder="Lägg till notering..."
-            aria-label="Ny notering"
+            placeholder={tr('Ny anteckning', 'New note')}
+            aria-label={tr('Ny anteckning', 'New note')}
             value={noteInput}
             onChange={(e) => setNoteInput(e.target.value)}
           />
@@ -659,7 +664,7 @@ function LocationDetail({
             type="submit"
             disabled={!noteInput.trim()}
             className="rounded-lg bg-navy px-3 py-2 text-xs text-parchment hover:bg-gold/10 transition-colors disabled:opacity-30 focus-ring"
-            aria-label="Lägg till notering"
+            aria-label={tr('Lägg till anteckning', 'Add note')}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -674,7 +679,7 @@ function LocationDetail({
             className="flex items-center gap-1.5 rounded-lg bg-gold/10 px-3 py-2 text-xs font-medium text-gold hover:bg-gold/20 transition-colors"
           >
             <Navigation className="h-3.5 w-3.5" />
-            Res hit
+            {tr('Res hit', 'Travel here')}
           </button>
         )}
         <button
@@ -685,14 +690,14 @@ function LocationDetail({
           className="flex items-center gap-1.5 rounded-lg bg-navy px-3 py-2 text-xs font-medium text-parchment hover:bg-gold/10 transition-colors"
         >
           <Pencil className="h-3.5 w-3.5" />
-          {editing ? 'Spara' : 'Redigera'}
+          {editing ? tr('Spara', 'Save') : tr('Ändra', 'Edit')}
         </button>
         {editing && (
           <button
             onClick={() => { setEditing(false); setEditName(location.name); setEditDesc(location.description ?? ''); setEditType(location.type) }}
             className="flex items-center gap-1.5 rounded-lg bg-navy px-3 py-2 text-xs font-medium text-gray-500 hover:text-parchment transition-colors"
           >
-            Avbryt
+            {tr('Avbryt', 'Cancel')}
           </button>
         )}
       </div>

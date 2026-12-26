@@ -1,257 +1,171 @@
-import { useState, useMemo } from 'react'
-import { Plus, Search, X, Skull, Heart, MapPin, MessageCircle, Trash2 } from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { MessageCircle, Plus, Search, X } from 'lucide-react'
 import Fuse from 'fuse.js'
-import { supabase } from '@/lib/supabase'
-import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { NpcDetailModal } from '@/components/campaign/NpcDetailModal'
-import { Badge } from '@/components/ui/Badge'
+import { NpcReviews } from '@/components/campaign/NpcReviews'
+import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SkeletonList } from '@/components/ui/Skeleton'
-import type { Npc } from '@/types/database'
+import { useRealtimeTable } from '@/hooks/useRealtimeTable'
+import { say } from '@/lib/errors'
+import { useTr } from '@/lib/i18n'
+import { resolveMerged } from '@/lib/npc-match'
+import { dispositionColor, dispositionLabel } from '@/lib/labels'
+import { supabase } from '@/lib/supabase'
+import type { Npc, NpcInteractionLog } from '@/types/database'
 
 interface Props {
   campaignId: string
+  /** Opens this person straight away, for links from the diary. */
+  focusId?: string | null
+  onOpenChapter?: (sessionId: string) => void
 }
 
-const dispositionConfig = {
-  friendly: { dot: 'bg-green-400', variant: 'success' as const, label: 'Friendly' },
-  neutral: { dot: 'bg-gray-400', variant: 'default' as const, label: 'Neutral' },
-  hostile: { dot: 'bg-red-400', variant: 'blood' as const, label: 'Hostile' },
-}
+const emptyForm = { name: '', description: '', race: '', occupation: '', disposition: 'neutral' as Npc['disposition'] }
+const inputClass = 'min-w-0 rounded-md border border-navy bg-midnight px-3 py-2 text-base text-parchment placeholder-mist focus-ring'
 
-export function NpcTab({ campaignId }: Props) {
-  const { rows: npcs, setRows: setNpcs, loading } = useRealtimeTable<Npc>({ table: 'npcs', campaignId })
+export function NpcTab({ campaignId, focusId = null, onOpenChapter }: Props) {
+  const tr = useTr()
+  const { rows: all, loading, refetch } = useRealtimeTable<Npc>({ table: 'npcs', campaignId })
+  const { rows: logs } = useRealtimeTable<NpcInteractionLog>({ table: 'npc_interaction_logs', campaignId })
   const [showForm, setShowForm] = useState(false)
-  const [selectedNpc, setSelectedNpc] = useState<Npc | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(focusId)
   const [search, setSearch] = useState('')
-  const [filterDisposition, setFilterDisposition] = useState<Npc['disposition'] | 'all'>('all')
-  const [form, setForm] = useState<{ name: string; description: string; race: string; occupation: string; disposition: Npc['disposition'] }>({ name: '', description: '', race: '', occupation: '', disposition: 'neutral' })
+  const [disposition, setDisposition] = useState<Npc['disposition'] | 'all'>('all')
+  const [form, setForm] = useState(emptyForm)
+  const [failed, setFailed] = useState(false)
 
-  const fuse = useMemo(
-    () => new Fuse(npcs, { keys: ['name', 'race', 'occupation', 'location', 'description'], threshold: 0.3 }),
-    [npcs],
-  )
+  const npcs = useMemo(() => all.filter((n) => !n.merged_into), [all])
 
-  const filtered = useMemo(() => {
-    let result = search.trim() ? fuse.search(search).map((r) => r.item) : npcs
-    if (filterDisposition !== 'all') {
-      result = result.filter((n) => n.disposition === filterDisposition)
+  // Memories stay with the entry they were saved on and are shown together.
+  const memories = useMemo(() => {
+    const byNpc = new Map<string, NpcInteractionLog[]>()
+    for (const log of logs) {
+      const owner = all.find((n) => n.id === log.npc_id)
+      if (!owner) continue
+      const { id } = resolveMerged(owner, all)
+      byNpc.set(id, [...(byNpc.get(id) ?? []), log])
     }
-    return result
-  }, [npcs, search, filterDisposition, fuse])
+    for (const list of byNpc.values()) list.sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return byNpc
+  }, [logs, all])
 
-  const handleAdd = async (e: React.FormEvent) => {
+  const shown = useMemo(() => {
+    const found = search.trim()
+      ? new Fuse(npcs, { keys: ['name', 'race', 'occupation', 'location', 'description'], threshold: 0.3 }).search(search).map((r) => r.item)
+      : npcs
+    return disposition === 'all' ? found : found.filter((n) => n.disposition === disposition)
+  }, [npcs, search, disposition])
+
+  const selectedRow = all.find((n) => n.id === selectedId)
+  const selected = selectedRow ? resolveMerged(selectedRow, all) : null
+
+  const add = async (e: FormEvent) => {
     e.preventDefault()
     if (!form.name.trim()) return
-    await supabase.from('npcs').insert({ ...form, campaign_id: campaignId })
-    setForm({ name: '', description: '', race: '', occupation: '', disposition: 'neutral' })
+    const { error } = await supabase.from('npcs').insert({ ...form, campaign_id: campaignId })
+    setFailed(!!error)
+    if (error) return
+    setForm(emptyForm)
     setShowForm(false)
+    await refetch()
   }
-
-  const toggleAlive = async (e: React.MouseEvent, npc: Npc) => {
-    e.stopPropagation()
-    await supabase.from('npcs').update({ is_alive: !npc.is_alive }).eq('id', npc.id)
-  }
-
-  const deleteNpc = async (e: React.MouseEvent, npc: Npc) => {
-    e.stopPropagation()
-    if (!confirm(`Delete ${npc.name}? This cannot be undone.`)) return
-    await supabase.from('npcs').delete().eq('id', npc.id)
-  }
-
-  const inputClass = 'w-full rounded-lg border border-navy bg-midnight px-3 py-2 text-sm text-parchment placeholder-gray-600 outline-none focus:border-gold/40 transition-colors'
 
   if (loading) return <SkeletonList rows={4} />
 
   return (
-    <div className="space-y-4">
-      {/* Header with search and filters */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium text-gray-500">{npcs.length} NPCs</h3>
-          <button
-            onClick={() => setShowForm(!showForm)}
-            className="inline-flex items-center gap-1 rounded-lg bg-gold/10 px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/20 transition-colors"
-          >
-            {showForm ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-            {showForm ? 'Cancel' : 'Add NPC'}
-          </button>
-        </div>
+    <div className="space-y-5">
+      <NpcReviews campaignId={campaignId} npcs={all} onChanged={() => void refetch()} />
+      {failed && <p role="alert" className="text-sm text-blood-light">{say('saveFailed')}</p>}
 
-        {npcs.length > 0 && (
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-600" />
-              <input
-                type="text"
-                className={inputClass + ' pl-9'}
-                placeholder="Search NPCs..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-400"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-            <div className="flex gap-1">
-              {(['all', 'friendly', 'neutral', 'hostile'] as const).map((d) => (
-                <button
-                  key={d}
-                  onClick={() => setFilterDisposition(d)}
-                  className={`rounded-lg px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-wider transition-colors ${
-                    filterDisposition === d
-                      ? 'bg-navy text-parchment'
-                      : 'text-gray-600 hover:text-gray-400'
-                  }`}
-                >
-                  {d === 'all' ? 'All' : d}
-                </button>
-              ))}
-            </div>
+      {npcs.length > 0 && (
+        <div className="space-y-2">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone" aria-hidden="true" />
+            <input type="search" className={`${inputClass} w-full pl-9`} placeholder={tr('Sök person', 'Search people')} aria-label={tr('Sök person', 'Search people')} value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
-        )}
-      </div>
-
-      {/* Add form */}
-      {showForm && (
-        <form onSubmit={handleAdd} className="space-y-3 rounded-xl border border-navy bg-dark-navy p-4">
-          <input className={inputClass} placeholder="Name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
-          <div className="grid grid-cols-2 gap-3">
-            <input className={inputClass} placeholder="Race" value={form.race} onChange={(e) => setForm({ ...form, race: e.target.value })} />
-            <input className={inputClass} placeholder="Occupation" value={form.occupation} onChange={(e) => setForm({ ...form, occupation: e.target.value })} />
-          </div>
-          <textarea className={inputClass + ' resize-none'} rows={2} placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <div className="flex items-center gap-4">
-            <select className={inputClass + ' w-auto'} value={form.disposition} onChange={(e) => setForm({ ...form, disposition: e.target.value as Npc['disposition'] })}>
-              <option value="friendly">Friendly</option>
-              <option value="neutral">Neutral</option>
-              <option value="hostile">Hostile</option>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <select value={disposition} onChange={(e) => setDisposition(e.target.value as typeof disposition)} aria-label={tr('Visa', 'Show')} className={`${inputClass} py-1.5 text-sm`}>
+              <option value="all">{tr('Alla', 'Everyone')}</option>
+              {(['friendly', 'neutral', 'hostile'] as const).map((d) => <option key={d} value={d}>{dispositionLabel(d, tr)}</option>)}
             </select>
-            <button type="submit" className="rounded-lg bg-gold px-4 py-2 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors">Add</button>
+            <Button size="sm" variant="outline" onClick={() => setShowForm(!showForm)} aria-expanded={showForm} icon={showForm ? <X className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}>
+              {showForm ? tr('Avbryt', 'Cancel') : tr('Lägg till', 'Add')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {showForm && (
+        <form onSubmit={(e) => void add(e)} className="space-y-3">
+          <input className={`${inputClass} w-full`} placeholder={tr('Namn', 'Name')} aria-label={tr('Namn', 'Name')} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+          <div className="grid grid-cols-2 gap-3">
+            <input className={`${inputClass} w-full`} placeholder={tr('Folk', 'Race')} aria-label={tr('Folk', 'Race')} value={form.race} onChange={(e) => setForm({ ...form, race: e.target.value })} />
+            <input className={`${inputClass} w-full`} placeholder={tr('Syssla', 'Occupation')} aria-label={tr('Syssla', 'Occupation')} value={form.occupation} onChange={(e) => setForm({ ...form, occupation: e.target.value })} />
+          </div>
+          <textarea className={`${inputClass} w-full resize-none`} rows={2} placeholder={tr('Beskrivning', 'Description')} aria-label={tr('Beskrivning', 'Description')} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          <div className="flex items-center gap-3">
+            <select className={`${inputClass}`} aria-label={tr('Inställning till dig', 'Attitude to you')} value={form.disposition} onChange={(e) => setForm({ ...form, disposition: e.target.value as Npc['disposition'] })}>
+              {(['friendly', 'neutral', 'hostile'] as const).map((d) => <option key={d} value={d}>{dispositionLabel(d, tr)}</option>)}
+            </select>
+            <Button type="submit">{tr('Spara', 'Save')}</Button>
           </div>
         </form>
       )}
 
-      {/* NPC Cards */}
       {npcs.length === 0 ? (
-        <EmptyState
-          icon={<MessageCircle className="h-10 w-10" />}
-          title="No NPCs Encountered"
-          description="Characters you meet on your journey will appear here. Add them manually or let the DM create them during play."
-          cta="Add First NPC"
-          onAction={() => setShowForm(true)}
-        />
-      ) : filtered.length === 0 ? (
-        <p className="py-4 text-center text-sm text-gray-600">No NPCs match your search.</p>
-      ) : (
-        <div className="@container grid grid-cols-1 gap-3 @min-[480px]:grid-cols-2">
-          {filtered.map((npc) => (
-            <NpcCard
-              key={npc.id}
-              npc={npc}
-              onClick={() => setSelectedNpc(npc)}
-              onToggleAlive={toggleAlive}
-              onDelete={deleteNpc}
-            />
-          ))}
-        </div>
-      )}
-
-      {selectedNpc && (
-        <NpcDetailModal
-          npc={selectedNpc}
-          open={!!selectedNpc}
-          onClose={() => setSelectedNpc(null)}
-          onUpdated={(updated) => {
-            setSelectedNpc(updated)
-            setNpcs((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
-          }}
-        />
-      )}
-    </div>
-  )
-}
-
-function NpcCard({ npc, onClick, onToggleAlive, onDelete }: { npc: Npc; onClick: () => void; onToggleAlive: (e: React.MouseEvent, npc: Npc) => void; onDelete: (e: React.MouseEvent, npc: Npc) => void }) {
-  const config = dispositionConfig[npc.disposition]
-
-  return (
-    <div
-      onClick={onClick}
-      className={`group cursor-pointer overflow-hidden rounded-xl border border-navy bg-dark-navy p-4 transition-all hover:border-gold/20 hover:shadow-card-hover ${!npc.is_alive ? 'opacity-50' : ''}`}
-    >
-      <div className="flex gap-3">
-        {/* Portrait */}
-        {npc.portrait_url ? (
-          <img
-            src={npc.portrait_url}
-            alt={npc.name}
-            className="h-20 w-20 shrink-0 rounded-lg object-cover border border-navy"
-            loading="lazy"
+        !showForm && (
+          <EmptyState
+            icon={<MessageCircle className="h-10 w-10" strokeWidth={1.25} />}
+            title={tr('Du har inte mött någon än', 'You have not met anyone yet')}
+            description={tr('Personer du möter hamnar här. Du kan också lägga till någon själv.', 'People you meet appear here. You can also add someone yourself.')}
+            cta={tr('Lägg till person', 'Add a person')}
+            onAction={() => setShowForm(true)}
           />
-        ) : (
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg border border-navy bg-midnight text-2xl font-display text-gold/30">
-            {npc.name.charAt(0)}
-          </div>
-        )}
+        )
+      ) : shown.length === 0 ? (
+        <p className="py-4 text-stone">{tr('Ingen passar in på sökningen.', 'Nobody matches the search.')}</p>
+      ) : (
+        <ul className="divide-y divide-gold/15 border-t border-gold/15">
+          {shown.map((npc) => {
+            const latest = memories.get(npc.id)?.[0]
+            return (
+              <li key={npc.id}>
+                <button onClick={() => setSelectedId(npc.id)} className="group flex w-full gap-3 rounded-sm py-3.5 text-left focus-ring">
+                  {npc.portrait_url ? (
+                    <img src={npc.portrait_url} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" loading="lazy" />
+                  ) : (
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md bg-navy font-display text-2xl text-gold" aria-hidden="true">{npc.name.charAt(0)}</span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-display text-lg leading-tight text-parchment [overflow-wrap:anywhere] group-hover:text-gold">{npc.name}</span>
+                    <span className="block text-sm text-stone">
+                      <span className={dispositionColor[npc.disposition]}>{dispositionLabel(npc.disposition, tr)}</span>
+                      {!npc.is_alive && ` · ${tr('Död', 'Dead')}`}
+                      {[npc.occupation ?? npc.race, npc.location].filter(Boolean).map((text) => ` · ${text}`)}
+                    </span>
+                    {(latest || npc.description) && (
+                      <span className="mt-1 line-clamp-2 font-body text-base leading-snug text-parchment-dark">{latest?.summary ?? npc.description}</span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
-        {/* Info */}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 shrink-0 rounded-full ${config.dot}`} />
-            <span className="font-medium text-parchment truncate">{npc.name}</span>
-            {!npc.is_alive && <span className="text-[10px] text-red-400">(dead)</span>}
-          </div>
-
-          <div className="mt-0.5 flex items-center gap-1 text-xs text-gray-500">
-            {[npc.race, npc.occupation].filter(Boolean).join(' · ') || <span className="italic">Unknown</span>}
-          </div>
-
-          {npc.location && (
-            <div className="mt-1 flex items-center gap-1 text-xs text-blue-400/70">
-              <MapPin className="h-3 w-3" />
-              <span className="truncate">{npc.location}</span>
-            </div>
-          )}
-
-          {npc.description && (
-            <p className="mt-1.5 text-xs text-gray-500 line-clamp-2 leading-relaxed italic">
-              &ldquo;{npc.description}&rdquo;
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Footer tags */}
-      <div className="mt-3 flex items-center justify-between">
-        <div className="flex gap-1.5">
-          <Badge variant={config.variant} size="sm" dot>{config.label}</Badge>
-          {npc.relationship && (
-            <Badge variant="mystic" size="sm">{npc.relationship}</Badge>
-          )}
-        </div>
-        <div className="flex gap-1">
-          <button
-            onClick={(e) => onToggleAlive(e, npc)}
-            className="rounded p-1.5 text-gray-600 opacity-0 group-hover:opacity-100 hover:bg-navy transition-all"
-            title={npc.is_alive ? 'Mark as dead' : 'Revive'}
-          >
-            {npc.is_alive ? <Skull className="h-3.5 w-3.5" /> : <Heart className="h-3.5 w-3.5" />}
-          </button>
-          <button
-            onClick={(e) => onDelete(e, npc)}
-            className="rounded p-1.5 text-red-500/60 opacity-0 group-hover:opacity-100 hover:bg-red-500/10 hover:text-red-400 transition-all"
-            title="Delete NPC"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+      {selected && (
+        <NpcDetailModal
+          key={selected.id}
+          npc={selected}
+          aliases={all.filter((n) => n.id !== selected.id && n.merged_into && resolveMerged(n, all).id === selected.id)}
+          memories={memories.get(selected.id) ?? []}
+          onClose={() => setSelectedId(null)}
+          onChanged={() => void refetch()}
+          onOpenChapter={onOpenChapter && ((sessionId) => { setSelectedId(null); onOpenChapter(sessionId) })}
+        />
+      )}
     </div>
   )
 }

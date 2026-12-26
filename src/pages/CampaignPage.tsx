@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { Play, ArrowLeft, User, Swords, ScrollText, Package, FileText, Pencil, Trash2, BookOpen, Brain, Shield, StickyNote, HelpCircle, Users } from 'lucide-react'
+import { Play, ArrowLeft, User, Swords, ScrollText, Package, FileText, Pencil, Trash2, BookOpen, Brain, Shield, StickyNote, HelpCircle, Target, Users, type LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useCampaignStore } from '@/stores/campaignStore'
 import { supabase } from '@/lib/supabase'
+import { GoalsTab } from '@/components/campaign/tabs/GoalsTab'
 import { OverviewTab } from '@/components/campaign/tabs/OverviewTab'
 import { NpcTab } from '@/components/campaign/tabs/NpcTab'
 import { SidekickTab } from '@/components/campaign/tabs/SidekickTab'
@@ -16,28 +17,30 @@ import { CharacterPanel } from '@/components/character/CharacterPanel'
 import { EditCampaignModal } from '@/components/campaign/EditCampaignModal'
 import { Skeleton, SkeletonList } from '@/components/ui/Skeleton'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { SessionHistory } from '@/components/session/SessionHistory'
-import { SessionReader } from '@/components/session/SessionReader'
+import { ChapterList } from '@/components/session/ChapterList'
 import { HowToGuide } from '@/components/HowToGuide'
 import { listSessions } from '@/lib/api'
+import { characterLine, useTr } from '@/lib/i18n'
 import type { Campaign, Session } from '@/types/database'
 
-type Tab = 'overview' | 'character' | 'npcs' | 'sidekicks' | 'quests' | 'inventory' | 'library' | 'sessions' | 'memory' | 'notes'
+type Tab = 'overview' | 'character' | 'npcs' | 'sidekicks' | 'quests' | 'goals' | 'inventory' | 'library' | 'sessions' | 'memory' | 'notes'
 
-const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'overview', label: 'Overview', icon: <User className="h-4 w-4" /> },
-  { id: 'character', label: 'Character', icon: <Shield className="h-4 w-4" /> },
-  { id: 'sessions', label: 'Sessions', icon: <BookOpen className="h-4 w-4" /> },
-  { id: 'npcs', label: 'NPCs', icon: <Swords className="h-4 w-4" /> },
-  { id: 'sidekicks', label: 'Sidekicks', icon: <Users className="h-4 w-4" /> },
-  { id: 'quests', label: 'Quests', icon: <ScrollText className="h-4 w-4" /> },
-  { id: 'inventory', label: 'Inventory', icon: <Package className="h-4 w-4" /> },
-  { id: 'notes', label: 'Notes', icon: <StickyNote className="h-4 w-4" /> },
-  { id: 'memory', label: 'DM Memory', icon: <Brain className="h-4 w-4" /> },
-  { id: 'library', label: 'PDF Library', icon: <FileText className="h-4 w-4" /> },
+const tabs: { id: Tab; label: [sv: string, en: string]; icon: LucideIcon }[] = [
+  { id: 'overview', label: ['Översikt', 'Overview'], icon: User },
+  { id: 'character', label: ['Karaktär', 'Character'], icon: Shield },
+  { id: 'sessions', label: ['Dagbok', 'Diary'], icon: BookOpen },
+  { id: 'npcs', label: ['Personer', 'People'], icon: Swords },
+  { id: 'sidekicks', label: ['Följeslagare', 'Companions'], icon: Users },
+  { id: 'quests', label: ['Uppdrag', 'Quests'], icon: ScrollText },
+  { id: 'goals', label: ['Mål', 'Goals'], icon: Target },
+  { id: 'inventory', label: ['Utrustning', 'Inventory'], icon: Package },
+  { id: 'notes', label: ['Anteckningar', 'Notes'], icon: StickyNote },
+  { id: 'memory', label: ['DM-minne', 'DM memory'], icon: Brain },
+  { id: 'library', label: ['PDF-filer', 'PDFs'], icon: FileText },
 ]
 
 export function CampaignPage() {
+  const tr = useTr()
   const { id } = useParams()
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
@@ -48,7 +51,6 @@ export function CampaignPage() {
   const [showEdit, setShowEdit] = useState(false)
   const [showDelete, setShowDelete] = useState(false)
   const [sessions, setSessions] = useState<Session[]>([])
-  const [readingSession, setReadingSession] = useState<Session | null>(null)
   const [showHowTo, setShowHowTo] = useState(false)
 
   const fetchSessions = useCallback(async () => {
@@ -74,6 +76,8 @@ export function CampaignPage() {
       })
   }, [id])
 
+  const openChapter = (sessionId: string) => navigate(`/campaign/${id}/play?chapter=${sessionId}`)
+
   const handleDelete = async () => {
     if (!id) return
     await deleteCampaign(id)
@@ -82,133 +86,82 @@ export function CampaignPage() {
 
   if (!id || !user) return null
   if (loading) return (
-    <div className="mx-auto max-w-5xl px-4 py-8 space-y-6" aria-busy="true" aria-label="Laddar kampanj">
+    <div className="mx-auto max-w-5xl px-4 py-8 space-y-6" aria-busy="true" aria-label={tr('Laddar', 'Loading')}>
       <Skeleton className="h-8 w-48" />
       <Skeleton className="h-4 w-32" />
       <div className="flex gap-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-9 w-20" />)}</div>
       <SkeletonList rows={3} />
     </div>
   )
-  if (!campaign) return <div className="flex h-64 items-center justify-center text-gray-500">Campaign not found</div>
+  if (!campaign) return <div className="flex h-64 items-center justify-center text-gray-500">{tr('Kampanjen hittades inte', 'Campaign not found')}</div>
 
-  const statusColors = {
-    active: 'text-green-400 bg-green-400/10',
-    paused: 'text-yellow-400 bg-yellow-400/10',
-    completed: 'text-gray-400 bg-gray-400/10',
-  }
+  const status = { active: tr('Pågår', 'Active'), paused: tr('Pausad', 'Paused'), completed: tr('Avslutad', 'Finished') }[campaign.status]
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      <div className="mb-6 flex items-center gap-3">
-        <Link
-          to="/dashboard"
-          className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gold transition-colors"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to campaigns
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-5">
+      <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-stone">
+        <Link to="/dashboard" className="inline-flex items-center gap-1 rounded-sm hover:text-parchment focus-ring">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          {tr('Alla kampanjer', 'All campaigns')}
         </Link>
-        <button
-          onClick={() => setShowHowTo(true)}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-stone hover:text-gold hover:bg-navy/50 transition-colors focus-ring"
-          aria-label="Hur man spelar"
-        >
-          <HelpCircle className="h-3.5 w-3.5" />
-          <span>How to</span>
+        <button onClick={() => setShowHowTo(true)} className="inline-flex items-center gap-1 rounded-sm hover:text-parchment focus-ring">
+          <HelpCircle className="h-4 w-4" aria-hidden="true" />
+          {tr('Hur man spelar', 'How to play')}
         </button>
       </div>
 
-      {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-parchment">{campaign.name}</h1>
-            <span className={`rounded-full px-2 py-0.5 text-xs ${statusColors[campaign.status]}`}>
-              {campaign.status}
-            </span>
-          </div>
-          {campaign.character_name && (
-            <p className="mt-1 text-sm text-gray-500">
-              {campaign.character_name} · Level {campaign.character_level} {campaign.character_class}
-            </p>
-          )}
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-64">
+          <h1 className="font-display text-3xl leading-tight text-parchment [overflow-wrap:anywhere]">{campaign.name}</h1>
+          <p className="mt-1 text-base text-stone">{[characterLine(campaign, tr), status].filter(Boolean).join(' · ')}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowEdit(true)}
-            className="rounded-lg p-2 text-gray-500 hover:bg-navy hover:text-gold transition-colors focus-ring"
-            aria-label="Redigera kampanj"
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
+        <div className="flex items-center gap-1">
+          <button onClick={() => setShowEdit(true)} className="rounded-md p-2 text-stone hover:text-parchment focus-ring" aria-label={tr('Redigera kampanj', 'Edit campaign')}>
+            <Pencil className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
           </button>
-          <button
-            onClick={() => setShowDelete(true)}
-            className="rounded-lg p-2 text-gray-500 hover:bg-blood/20 hover:text-red-400 transition-colors focus-ring"
-            aria-label="Radera kampanj"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          <button onClick={() => setShowDelete(true)} className="mr-2 rounded-md p-2 text-stone hover:text-blood-light focus-ring" aria-label={tr('Radera kampanj', 'Delete campaign')}>
+            <Trash2 className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
           </button>
-          <Link
-            to={`/campaign/${id}/play`}
-            className="inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 text-sm font-medium text-dark-navy hover:bg-gold-light transition-colors"
-          >
-            <Play className="h-4 w-4" />
-            Enter Session
+          <Link to={`/campaign/${id}/play`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-gold px-6 text-base font-semibold text-dark-navy hover:bg-gold-light focus-ring">
+            <Play className="h-4 w-4" aria-hidden="true" />
+            {tr('Spela', 'Play')}
           </Link>
         </div>
       </div>
 
-      {/* Tabs */}
-      <nav className="mb-6 flex flex-wrap gap-1 rounded-xl border border-navy bg-dark-navy/50 p-1" role="tablist" aria-label="Kampanjflikar">
-        {tabs.map((tab) => (
+      <div className="mb-6 flex flex-wrap gap-x-5 border-b border-navy" role="tablist" aria-label={tr('Kampanjens delar', 'Campaign sections')}>
+        {tabs.map(({ id: tab, label, icon: Icon }) => (
           <button
-            key={tab.id}
+            key={tab}
             role="tab"
-            aria-selected={activeTab === tab.id}
-            aria-controls={`tabpanel-${tab.id}`}
-            onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-ring ${
-              activeTab === tab.id
-                ? 'bg-navy text-gold'
-                : 'text-gray-500 hover:text-gray-300'
-            }`}
+            id={`campaign-tab-${tab}`}
+            aria-selected={activeTab === tab}
+            aria-controls="campaign-tab-panel"
+            onClick={() => setActiveTab(tab)}
+            className={`-mb-px flex items-center gap-1.5 border-b-2 py-2 text-sm transition-colors focus-ring ${activeTab === tab ? 'border-gold text-parchment' : 'border-transparent text-stone hover:text-parchment'}`}
           >
-            <span aria-hidden="true">{tab.icon}</span>
-            <span className="hidden sm:inline">{tab.label}</span>
-            <span className="sr-only sm:hidden">{tab.label}</span>
+            <Icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            {tr(...label)}
           </button>
         ))}
-      </nav>
+      </div>
 
       {/* Tab content */}
-      <div id={`tabpanel-${activeTab}`} role="tabpanel" className="rounded-xl border border-navy bg-dark-navy p-6">
+      <div id="campaign-tab-panel" role="tabpanel" aria-labelledby={`campaign-tab-${activeTab}`}>
         {activeTab === 'overview' && <OverviewTab campaign={campaign} />}
         {activeTab === 'character' && <CharacterPanel campaignId={id} />}
-        {activeTab === 'npcs' && <NpcTab campaignId={id} />}
+        {activeTab === 'npcs' && <NpcTab campaignId={id} onOpenChapter={openChapter} />}
         {activeTab === 'sidekicks' && <SidekickTab campaignId={id} partyLevel={campaign.character_level} />}
         {activeTab === 'quests' && <QuestTab campaignId={id} />}
+        {activeTab === 'goals' && <GoalsTab campaignId={id} />}
         {activeTab === 'inventory' && <InventoryTab campaignId={id} />}
         {activeTab === 'sessions' && (
-          <SessionHistory
-            sessions={sessions}
-            onLoadSession={() => navigate(`/campaign/${id}/play`)}
-            onReadSession={(s) => setReadingSession(s)}
-          />
+          <ChapterList sessions={sessions} onRead={openChapter} />
         )}
         {activeTab === 'notes' && <NotesTab campaignId={id} />}
         {activeTab === 'memory' && <MemoryTab campaignId={id} />}
         {activeTab === 'library' && <PdfLibrary campaignId={id} userId={user.id} />}
       </div>
-
-      {readingSession && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="relative h-[85vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-navy bg-dark-navy">
-            <SessionReader
-              session={readingSession}
-              onClose={() => setReadingSession(null)}
-            />
-          </div>
-        </div>
-      )}
 
       <EditCampaignModal
         open={showEdit}
@@ -219,9 +172,9 @@ export function CampaignPage() {
 
       <ConfirmDialog
         open={showDelete}
-        title="Abandon Campaign"
-        message="This campaign and all its data (sessions, NPCs, quests, inventory) will be permanently lost. This cannot be undone."
-        confirmLabel="Abandon Forever"
+        title={tr('Radera kampanjen?', 'Delete the campaign?')}
+        message={tr('Kampanjen och allt i den försvinner: dagbok, personer, uppdrag och utrustning. Det går inte att ångra.', 'The campaign and everything in it is removed: diary, people, quests and inventory. This cannot be undone.')}
+        confirmLabel={tr('Radera', 'Delete')}
         danger
         onConfirm={handleDelete}
         onCancel={() => setShowDelete(false)}

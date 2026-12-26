@@ -82,25 +82,3 @@ export const useTimeStore = create<TimeState>((set) => ({
     }
   },
 }))
-
-export const TIME_ICONS: Record<TimeOfDay, string> = {
-  dawn: '🌅',
-  morning: '☀️',
-  midday: '🌞',
-  afternoon: '⛅',
-  dusk: '🌇',
-  evening: '🌆',
-  night: '🌙',
-  midnight: '🌑',
-}
-
-export const TIME_LABELS: Record<TimeOfDay, string> = {
-  dawn: 'Dawn',
-  morning: 'Morning',
-  midday: 'Midday',
-  afternoon: 'Afternoon',
-  dusk: 'Dusk',
-  evening: 'Evening',
-  night: 'Night',
-  midnight: 'Midnight',
-}

@@ -1,53 +1,86 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Modal } from '@/components/ui/Modal'
-import { Scroll, Swords, BookOpen, Brain, Package, Map, Music, Mic, Search, X, ChevronDown } from 'lucide-react'
+import { BookOpen, Brain, ChevronDown, Map, Mic, Package, Scroll, Search, Swords, Target, X, type LucideIcon } from 'lucide-react'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   open: boolean
   onClose: () => void
 }
 
-const sections = [
+const sections: { icon: LucideIcon; title: [sv: string, en: string]; description: [sv: string, en: string] }[] = [
   {
     icon: Scroll,
-    title: 'Kampanjer',
-    description: 'Skapa en kampanj med setting och svårighetsgrad. Varje kampanj har sin egen värld, karaktär och historia.',
+    title: ['Fortsätt spela', 'Continue playing'],
+    description: [
+      'Startsidan visar kampanjen du spelade senast. Fortsätt äventyret tar dig direkt till berättelsen.',
+      'The start page shows the campaign you played last. Continue the adventure takes you straight to the story.',
+    ],
   },
   {
     icon: Swords,
-    title: 'Sessioner',
-    description: 'Starta en session för att spela. Skriv vad din karaktär gör så svarar AI-spelledaren med berättelsen. Avsluta sessionen när du vill — en dagbok skrivs automatiskt.',
+    title: ['Ditt drag', 'Your turn'],
+    description: [
+      'Skriv vad din karaktär gör. Ett förslag hamnar i textfältet, så att du kan ändra det innan du skickar.',
+      'Write what your character does. A suggestion is put in the text field, so you can change it before you send it.',
+    ],
   },
   {
     icon: BookOpen,
-    title: 'Regelböcker (PDF)',
-    description: 'Ladda upp regelböcker som PDF. AI:n använder dem som referens för regler, besvärjelser och monster under spelets gång.',
+    title: ['Dagbok', 'Diary'],
+    description: [
+      'Välj Avsluta längst upp när du vill runda av. Då skrivs kapitlet in i dagboken. Att läsa gamla kapitel ändrar inget i spelet.',
+      'Choose End session at the top when you want to wrap up. The chapter is then written into the diary. Reading old chapters changes nothing in the game.',
+    ],
   },
   {
-    icon: Brain,
-    title: 'DM-minne',
-    description: 'AI:n kommer ihåg viktiga händelser, NPC:er och beslut mellan sessioner. Du kan granska och redigera minnena.',
-  },
-  {
-    icon: Package,
-    title: 'Inventarier & Loot',
-    description: 'Föremål och guld du hittar läggs automatiskt till i ditt inventarie. Hantera utrustning under kampanjfliken.',
+    icon: Target,
+    title: ['Mål', 'Goals'],
+    description: [
+      'Markera något i dagboken eller skriv ett eget mål. Berättelsen kan då knyta an till det.',
+      'Mark something in the diary or write a goal of your own. The story can then connect to it.',
+    ],
   },
   {
     icon: Map,
-    title: 'Platser & Rykte',
-    description: 'Besökta platser sparas med beskrivningar. Ditt rykte hos olika fraktioner påverkar hur NPC:er bemöter dig.',
+    title: ['Personer och platser', 'People and places'],
+    description: [
+      'De du möter och platserna du besöker sparas under Världen, med det ni har varit med om.',
+      'The people you meet and the places you visit are saved under World, with what you have been through together.',
+    ],
   },
   {
-    icon: Music,
-    title: 'Ljud & Musik',
-    description: 'AI:n spelar automatiskt ambient-ljud och musik som passar scenen. Justera volymen i sidopanelen.',
+    icon: BookOpen,
+    title: ['Regelböcker', 'Rulebooks'],
+    description: [
+      'Ladda upp regelböcker som PDF. Spelledaren slår upp regler, besvärjelser och monster i dem.',
+      'Upload rulebooks as PDF. The DM looks up rules, spells and monsters in them.',
+    ],
+  },
+  {
+    icon: Brain,
+    title: ['DM-minne', 'DM memory'],
+    description: [
+      'Spelledarens egna minnen finns i inställningarna. De kan avslöja sådant din karaktär inte vet.',
+      'The DM\'s own memories are in the settings. They can reveal things your character does not know.',
+    ],
+  },
+  {
+    icon: Package,
+    title: ['Utrustning', 'Inventory'],
+    description: [
+      'Föremål och pengar du hittar läggs till automatiskt.',
+      'Items and money you find are added automatically.',
+    ],
   },
   {
     icon: Mic,
-    title: 'Röststyrning',
-    description: 'Aktivera text-till-tal för att höra berättelsen uppläst. Du kan också använda mikrofonen för att diktera dina handlingar.',
+    title: ['Ljud och röst', 'Sound and voice'],
+    description: [
+      'Du kan få berättelsen uppläst, tala in vad du gör och ställa in musik och ljud.',
+      'You can have the story read aloud, dictate what you do and adjust music and sound.',
+    ],
   },
 ]
 
@@ -65,6 +98,7 @@ function highlight(text: string, query: string): ReactNode {
 }
 
 export function HowToGuide({ open, onClose }: Props) {
+  const tr = useTr()
   const [query, setQuery] = useState('')
   const [openTitles, setOpenTitles] = useState<Set<string>>(new Set())
   const searchRef = useRef<HTMLInputElement>(null)
@@ -78,34 +112,35 @@ export function HowToGuide({ open, onClose }: Props) {
   const isSearching = query.trim().length > 0
 
   const filtered = useMemo(() => {
-    if (!isSearching) return sections
+    const texts = sections.map((s) => ({ icon: s.icon, title: tr(...s.title), description: tr(...s.description) }))
+    if (!isSearching) return texts
     const q = query.trim().toLowerCase()
-    return sections.filter((s) => s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
-  }, [query, isSearching])
+    return texts.filter((s) => s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
+  }, [query, isSearching, tr])
 
   const toggle = (title: string) => {
     setOpenTitles((prev) => {
       const next = new Set(prev)
-      next.has(title) ? next.delete(title) : next.add(title)
+      if (!next.delete(title)) next.add(title)
       return next
     })
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Hur man spelar" size="lg">
+    <Modal open={open} onClose={onClose} title={tr('Hur man spelar', 'How to play')} size="lg">
       <div className="relative mb-4">
         <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-600" />
         <input
           ref={searchRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Sök i guiden..."
+          placeholder={tr('Sök i guiden', 'Search the guide')}
           className="w-full rounded-lg border border-navy bg-midnight pl-9 pr-9 py-2 text-xs text-parchment placeholder-gray-600 outline-none focus:border-gold/40 transition-colors"
         />
         {isSearching && (
           <button
             onClick={() => { setQuery(''); searchRef.current?.focus() }}
-            aria-label="Rensa sökning"
+            aria-label={tr('Rensa sökning', 'Clear search')}
             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gold transition-colors"
           >
             <X className="h-3.5 w-3.5" />
@@ -116,7 +151,7 @@ export function HowToGuide({ open, onClose }: Props) {
       <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
         {filtered.length === 0 && (
           <p className="py-6 text-center font-body text-xs text-stone">
-            Inga träffar för &quot;{query}&quot;.
+            {tr('Inga träffar för ”', 'No matches for “')}{query}{tr('”.', '”.')}
           </p>
         )}
         {filtered.map((section) => {
@@ -132,7 +167,7 @@ export function HowToGuide({ open, onClose }: Props) {
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gold/10">
                   <Icon className="h-4 w-4 text-gold" />
                 </div>
-                <h3 className="font-ui text-sm font-semibold text-parchment flex-1">
+                <h3 className="font-ui text-base font-semibold text-parchment flex-1">
                   {highlight(section.title, query)}
                 </h3>
                 <ChevronDown
@@ -147,7 +182,7 @@ export function HowToGuide({ open, onClose }: Props) {
                     exit={{ opacity: 0, height: 0 }}
                     transition={{ duration: 0.2 }}
                   >
-                    <p className="font-body text-xs text-stone leading-relaxed px-3 pb-3 pl-14">
+                    <p className="font-body text-lg text-parchment-dark leading-snug px-3 pb-3 pl-14">
                       {highlight(section.description, query)}
                     </p>
                   </motion.div>

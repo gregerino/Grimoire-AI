@@ -1,127 +1,115 @@
-import { useRef, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Volume2, Scroll } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { Dices, Loader2, Volume2 } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
 import { Markdown } from '@/components/chat/Markdown'
-
-interface Message {
-  role: 'user' | 'assistant'
-  content: string
-}
+import { useTr } from '@/lib/i18n'
+import { parseDiceDisplay } from '@/lib/narrative'
+import type { PlayMessage } from '@/hooks/usePlaySession'
 
 interface Props {
-  messages: Message[]
+  messages: PlayMessage[]
   streaming: boolean
+  characterName: string | null
   speechEnabled: boolean
   onSpeak: (text: string) => void
+  waitingForLateReply: boolean
+  unanswered: boolean
+  onRetry: () => void
 }
 
-export function NarrativePanel({ messages, streaming, speechEnabled, onSpeak }: Props) {
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const userScrolledRef = useRef(false)
+export function NarrativePanel({ messages, streaming, characterName, speechEnabled, onSpeak, waitingForLateReply, unanswered, onRetry }: Props) {
+  const tr = useTr()
+  const scroller = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
+  const count = useRef(0)
 
-  // Track manual scroll — stop auto-scrolling if user has scrolled up
+  // A new message scrolls into view. Streaming text does not move the page, so
+  // the player can read at their own pace.
   useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    const onScroll = () => {
-      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
-      userScrolledRef.current = distanceFromBottom > 80
-    }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    return () => el.removeEventListener('scroll', onScroll)
-  }, [])
-
-  // Auto-scroll to bottom only when a new message is added (not during streaming)
-  // and only if user hasn't scrolled away
-  const prevMessageCountRef = useRef(0)
-  useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    const newMessageAdded = messages.length > prevMessageCountRef.current
-    prevMessageCountRef.current = messages.length
-    if (newMessageAdded) {
-      userScrolledRef.current = false
-      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    const el = scroller.current
+    if (!el || messages.length === count.current) return
+    const firstPaint = count.current === 0
+    count.current = messages.length
+    if (messages[messages.length - 1]?.role === 'user' || firstPaint || atBottom.current) {
+      el.scrollTo({ top: el.scrollHeight, behavior: firstPaint ? 'auto' : 'smooth' })
     }
   }, [messages])
 
-  if (messages.length === 0) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center px-8 text-center">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8 }}
-        >
-          <Scroll className="mx-auto mb-6 h-16 w-16 text-gold/20" aria-hidden="true" />
-          <h2 className="font-display text-2xl font-bold tracking-wide text-parchment/80">
-            The Adventure Awaits
-          </h2>
-          <p className="mt-3 max-w-md font-body text-lg leading-relaxed text-stone">
-            Your AI Dungeon Master is ready. Describe your character or say what you do to begin.
-          </p>
-        </motion.div>
-      </div>
-    )
-  }
+  // Keep the latest line visible when the keyboard or a panel changes the size.
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  const last = messages[messages.length - 1]
 
   return (
-    <div ref={scrollRef} className="flex-1 overflow-y-auto" role="log" aria-live="polite" aria-label="Spelberättelse">
-      <div className="mx-auto max-w-2xl px-8 py-8 space-y-8">
-        <AnimatePresence initial={false}>
-          {messages.map((msg, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, ease: 'easeOut' }}
-            >
-              {msg.role === 'assistant' ? (
-                <div className="group relative">
-                  {/* DM narrative */}
-                  <div className="prose-narrative">
-                    <Markdown text={msg.content} />
-                    {streaming && i === messages.length - 1 && (
-                      <motion.span
-                        className="ml-1 inline-block h-5 w-[3px] bg-gold/70 align-text-bottom"
-                        animate={{ opacity: [1, 0] }}
-                        transition={{ duration: 0.6, repeat: Infinity, repeatType: 'reverse' }}
-                      />
-                    )}
-                  </div>
+    <div
+      ref={scroller}
+      onScroll={(e) => {
+        const el = e.currentTarget
+        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+      }}
+      tabIndex={0}
+      className="flex-1 overflow-y-auto overscroll-contain px-5 py-6 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-gold/50 md:px-10 md:py-8"
+      role="log"
+      aria-busy={streaming}
+      aria-label={tr('Berättelsen', 'The story')}
+    >
+      <div className="prose-narrative space-y-6">
+        {messages.map((message) => {
+          if (message.role === 'assistant') {
+            const isStreaming = streaming && message === last
+            return (
+              <div key={message.id} className="group relative">
+                <Markdown text={message.content} />
+                {speechEnabled && message.content && !isStreaming && (
+                  <button
+                    onClick={() => onSpeak(message.content)}
+                    className="mt-1 inline-flex items-center gap-1.5 rounded-md py-1 font-ui text-sm text-stone hover:text-gold focus-ring"
+                  >
+                    <Volume2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                    {tr('Läs upp', 'Read aloud')}
+                  </button>
+                )}
+              </div>
+            )
+          }
 
-                  {/* Speak button */}
-                  {speechEnabled && msg.content && !(streaming && i === messages.length - 1) && (
-                    <button
-                      onClick={() => onSpeak(msg.content)}
-                      className="absolute -right-10 top-0 rounded-full p-2 text-mist opacity-0 transition-all hover:text-gold group-hover:opacity-100 focus:opacity-100 focus-ring"
-                      aria-label="Läs upp detta stycke"
-                    >
-                      <Volume2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="flex justify-end">
-                  <div className="max-w-[80%] rounded-2xl border border-gold/15 bg-gold/5 px-5 py-3">
-                    <p className="font-body text-base leading-relaxed text-parchment">
-                      {msg.content}
-                    </p>
-                  </div>
-                </div>
-              )}
+          const roll = parseDiceDisplay(message.content)
+          if (roll != null) {
+            return (
+              <p key={message.id} className="flex items-center gap-2 font-ui text-base text-stone">
+                <Dices className="h-5 w-5 text-gold" strokeWidth={1.5} aria-hidden="true" />
+                {tr('Ditt slag:', 'Your roll:')} <strong className="font-semibold text-parchment">{roll}</strong>
+              </p>
+            )
+          }
+          return (
+            <div key={message.id} className="border-l-2 border-gold/60 pl-4">
+              <span className="block font-ui text-sm font-semibold text-gold">{characterName || tr('Du', 'You')}</span>
+              <p className="whitespace-pre-wrap">{message.content}</p>
+            </div>
+          )
+        })}
 
-              {/* Scene divider between exchanges */}
-              {msg.role === 'user' && i < messages.length - 1 && (
-                <div className="my-8 flex items-center gap-4">
-                  <div className="h-px flex-1 bg-gradient-to-r from-transparent via-gold/15 to-transparent" />
-                  <div className="h-1.5 w-1.5 rounded-full bg-gold/20" />
-                  <div className="h-px flex-1 bg-gradient-to-r from-transparent via-gold/15 to-transparent" />
-                </div>
-              )}
-            </motion.div>
-          ))}
-        </AnimatePresence>
+        {(waitingForLateReply || (streaming && last?.role === 'user')) && (
+          <p className="flex items-center gap-2 font-ui text-base text-stone" role="status">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            {tr('Berättaren funderar', 'The storyteller is thinking')}
+          </p>
+        )}
+        {unanswered && (
+          <div className="flex flex-wrap items-center gap-3 font-ui text-base text-stone" role="status">
+            {tr('Du har inte fått något svar än.', 'You have not had an answer yet.')}
+            <Button size="sm" variant="outline" onClick={onRetry}>{tr('Hämta svaret', 'Get the answer')}</Button>
+          </div>
+        )}
       </div>
     </div>
   )

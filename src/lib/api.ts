@@ -1,3 +1,5 @@
+import type { PlayerThread } from '@/types/database'
+
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
 async function jsonFetch(url: string, options?: RequestInit) {
@@ -10,6 +12,12 @@ async function jsonFetch(url: string, options?: RequestInit) {
     throw new Error(err.error || 'Request failed')
   }
   return res.json()
+}
+
+async function authHeader() {
+  const { supabase } = await import('./supabase')
+  const { data } = await supabase.auth.getSession()
+  return { Authorization: `Bearer ${data.session?.access_token ?? ''}` }
 }
 
 // --- Sessions ---
@@ -513,86 +521,89 @@ export function generateTavern(campaignId: string, regionName?: string, userId?:
 
 // --- Chat ---
 
-export interface SpeechSegment {
-  speaker: string
-  text: string
+export interface ChatRequest {
+  message: string
+  campaignId: string
+  sessionId: string
+  history: { role: string; content: string }[]
+  provider?: 'claude' | 'openai'
+  ttsLanguage?: string
+  userId?: string
 }
 
-export async function sendChatMessage(
-  message: string,
-  campaignId: string,
-  sessionId: string | null,
-  history: { role: string; content: string }[],
-  onChunk: (text: string) => void,
-  onGameState: (gs: GameState) => void,
-  onDone: (speechSegments?: SpeechSegment[]) => void,
-  onError: (error: string) => void,
-  provider?: 'claude' | 'openai',
-  ttsLanguage?: string,
-  onSpeechSegments?: (segments: SpeechSegment[]) => void,
-  userId?: string,
-) {
-  const res = await fetch(`${API_BASE}/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message,
-      campaign_id: campaignId,
-      session_id: sessionId,
-      history,
-      ...(provider && { provider }),
-      ...(ttsLanguage && { ttsLanguage }),
-      ...(userId && { user_id: userId }),
-    }),
-  })
+export interface ChatHandlers {
+  onChunk: (text: string) => void
+  onGameState: (gs: GameState) => void
+  onSuggestions: (suggestions: string[]) => void
+  /** The reply arrived but could not be stored. */
+  onSaveFailed: () => void
+  onDone: () => void
+  onError: (error: unknown) => void
+}
 
-  if (!res.ok) {
-    const err = await res.json()
-    onError(err.error || 'Chat failed')
-    return
-  }
+/** Streams one reply. Calls exactly one of onDone and onError, and never throws. */
+export async function sendChatMessage(request: ChatRequest, handlers: ChatHandlers): Promise<void> {
+  try {
+    const res = await fetch(`${API_BASE}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
+      body: JSON.stringify({
+        message: request.message,
+        campaign_id: request.campaignId,
+        session_id: request.sessionId,
+        history: request.history,
+        ...(request.provider && { provider: request.provider }),
+        ...(request.ttsLanguage && { ttsLanguage: request.ttsLanguage }),
+        ...(request.userId && { user_id: request.userId }),
+      }),
+    })
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: res.statusText }))
+      throw new Error(err.error || 'Chat failed')
+    }
+    const reader = res.body?.getReader()
+    if (!reader) throw new Error('No response stream')
 
-  const reader = res.body?.getReader()
-  if (!reader) {
-    onError('No response stream')
-    return
-  }
+    const decoder = new TextDecoder()
+    let buffer = ''
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
 
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let speechSegments: SpeechSegment[] | undefined
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split('\n')
-    buffer = lines.pop() || ''
-
-    for (const line of lines) {
-      if (!line.startsWith('data: ')) continue
-      const data = line.slice(6)
-
-      if (data === '[DONE]') {
-        onDone(speechSegments)
-        return
-      }
-
-      try {
-        const parsed = JSON.parse(data)
-        if (parsed.content) onChunk(parsed.content)
-        if (parsed.gameState) onGameState(parsed.gameState)
-        if (parsed.speechSegments) {
-          speechSegments = parsed.speechSegments
-          onSpeechSegments?.(parsed.speechSegments)
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue
+        const data = line.slice(6)
+        if (data === '[DONE]') {
+          handlers.onDone()
+          return
         }
-        if (parsed.error) onError(parsed.error)
-      } catch {
-        // skip malformed chunks
+        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string }
+        try {
+          event = JSON.parse(data)
+        } catch {
+          continue
+        }
+        if (event.error) throw new Error(event.error)
+        if (event.content) handlers.onChunk(event.content)
+        if (event.suggestions) handlers.onSuggestions(event.suggestions)
+        if (event.saveFailed) handlers.onSaveFailed()
+        if (event.gameState) handlers.onGameState(event.gameState)
       }
     }
+    throw new Error('The reply was cut off')
+  } catch (error) {
+    handlers.onError(error)
   }
+}
 
-  onDone(speechSegments)
+// --- Story threads ---
+
+export async function listThreads(campaignId: string): Promise<PlayerThread[]> {
+  const { threads } = await jsonFetch(`${API_BASE}/story/${campaignId}/threads`, {
+    headers: await authHeader(),
+  })
+  return threads
 }

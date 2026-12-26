@@ -4,12 +4,14 @@ import { getCharacterSheet, syncCharacterFromDndb, deleteCharacterSheet } from '
 import { openDndbSheet } from '@/lib/dndb-window'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import type { Campaign } from '@/types/database'
+import { useTr } from '@/lib/i18n'
 
 interface Props {
   campaign: Campaign
 }
 
 export function OverviewTab({ campaign }: Props) {
+  const tr = useTr()
   const [dndbId, setDndbId] = useState<string | null>(null)
   const [loadingSheet, setLoadingSheet] = useState(true)
   const [syncing, setSyncing] = useState(false)
@@ -44,7 +46,7 @@ export function OverviewTab({ campaign }: Props) {
       setShowLinkInput(false)
       setDndbUrl('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Synkning misslyckades')
+      setError(err instanceof Error ? err.message : tr('Synkningen misslyckades', 'Sync failed'))
     }
     setSyncing(false)
   }
@@ -55,7 +57,7 @@ export function OverviewTab({ campaign }: Props) {
       setDndbId(null)
       setShowUnlinkConfirm(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Kunde inte ta bort synkning')
+      setError(err instanceof Error ? err.message : tr('Kopplingen kunde inte tas bort', 'The link could not be removed'))
     }
   }
 
@@ -63,26 +65,26 @@ export function OverviewTab({ campaign }: Props) {
     <div className="space-y-6">
       {/* Character card */}
       <div className="rounded-xl border border-navy bg-dark-navy p-5">
-        <h3 className="mb-4 text-sm font-medium uppercase tracking-wider text-gold">Character</h3>
+        <h3 className="mb-4 text-sm font-medium uppercase tracking-wider text-gold">{tr('Karaktär', 'Character')}</h3>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Stat
             icon={<Shield className="h-4 w-4 text-gold" />}
-            label="Name"
+            label={tr('Namn', 'Name')}
             value={campaign.character_name || '—'}
           />
           <Stat
             icon={<Swords className="h-4 w-4 text-gold" />}
-            label="Class"
+            label={tr('Klass', 'Class')}
             value={campaign.character_class || '—'}
           />
           <Stat
             icon={<ScrollText className="h-4 w-4 text-gold" />}
-            label="Level"
+            label={tr('Nivå', 'Level')}
             value={String(campaign.character_level)}
           />
           <Stat
             icon={<MapPin className="h-4 w-4 text-gold" />}
-            label="Setting"
+            label={tr('Värld', 'Setting')}
             value={campaign.setting || '—'}
           />
         </div>
@@ -98,7 +100,7 @@ export function OverviewTab({ campaign }: Props) {
             {dndbId && (
               <span className="flex items-center gap-1.5 text-xs text-green-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
-                Synkad
+                {tr('Synkad', 'Synced')}
               </span>
             )}
           </div>
@@ -106,7 +108,7 @@ export function OverviewTab({ campaign }: Props) {
           {dndbId ? (
             <div className="space-y-3">
               <p className="text-xs text-gray-400">
-                Karaktären är kopplad till D&D Beyond (ID: {dndbId}).
+                {tr('Karaktären är kopplad till D&D Beyond (ID:', 'The character is linked to D&D Beyond (ID:')} {dndbId}).
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -115,21 +117,21 @@ export function OverviewTab({ campaign }: Props) {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-gold/20 border border-gold/30 px-3 py-2 text-xs text-gold transition-colors hover:bg-gold/30 disabled:opacity-50"
                 >
                   {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                  {syncing ? 'Synkar...' : 'Synka igen'}
+                  {syncing ? tr('Synkar', 'Syncing') : tr('Synka igen', 'Sync again')}
                 </button>
                 <button
                   onClick={() => openDndbSheet(dndbId!)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-navy px-3 py-2 text-xs text-gray-400 transition-colors hover:border-gray-500 hover:text-gray-300"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  Öppna på D&D Beyond
+                  {tr('Öppna på D&D Beyond', 'Open on D&D Beyond')}
                 </button>
                 <button
                   onClick={() => setShowUnlinkConfirm(true)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-navy px-3 py-2 text-xs text-gray-400 transition-colors hover:border-red-500/30 hover:text-red-400"
                 >
                   <Unlink className="h-3.5 w-3.5" />
-                  Ta bort synkning
+                  {tr('Ta bort kopplingen', 'Remove the link')}
                 </button>
               </div>
             </div>
@@ -139,14 +141,14 @@ export function OverviewTab({ campaign }: Props) {
                 <div className="text-center py-2">
                   <Link className="mx-auto mb-2 h-6 w-6 text-gray-600" />
                   <p className="mb-3 text-xs text-gray-500">
-                    Ingen karaktär kopplad. Synka din karaktär från D&D Beyond för att importera stats, spells och utrustning.
+                    {tr('Ingen karaktär är kopplad. Koppla en från D&D Beyond för att hämta egenskaper, besvärjelser och utrustning.', 'No character is linked. Link one from D&D Beyond to import stats, spells and equipment.')}
                   </p>
                   <button
                     onClick={() => setShowLinkInput(true)}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-gold/20 border border-gold/30 px-4 py-2 text-xs text-gold transition-colors hover:bg-gold/30"
                   >
                     <Link className="h-3.5 w-3.5" />
-                    Koppla D&D Beyond-karaktär
+                    {tr('Koppla D&D Beyond', 'Link D&D Beyond')}
                   </button>
                 </div>
               ) : (
@@ -166,18 +168,18 @@ export function OverviewTab({ campaign }: Props) {
                       className="inline-flex items-center gap-1.5 rounded-lg bg-gold/20 border border-gold/30 px-3 py-2 text-sm text-gold transition-colors hover:bg-gold/30 disabled:opacity-50"
                     >
                       {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                      {syncing ? 'Synkar...' : 'Synka'}
+                      {syncing ? tr('Synkar', 'Syncing') : tr('Synka', 'Sync')}
                     </button>
                   </div>
                   <div className="mt-2 flex items-center justify-between">
-                    <p className="text-[10px] text-gray-600">
-                      Karaktären måste vara &quot;Public&quot; på D&D Beyond
+                    <p className="text-xs text-gray-600">
+                      {tr('Karaktären måste vara ”Public” på D&D Beyond', 'The character must be “Public” on D&D Beyond')}
                     </p>
                     <button
                       onClick={() => { setShowLinkInput(false); setDndbUrl(''); setError(null) }}
-                      className="text-[10px] text-gray-500 hover:text-gray-400"
+                      className="text-xs text-gray-500 hover:text-gray-400"
                     >
-                      Avbryt
+                      {tr('Avbryt', 'Cancel')}
                     </button>
                   </div>
                 </div>
@@ -193,7 +195,7 @@ export function OverviewTab({ campaign }: Props) {
       {campaign.description && (
         <div className="rounded-xl border border-navy bg-dark-navy p-5">
           <h3 className="mb-2 text-sm font-medium uppercase tracking-wider text-gold">
-            Description
+            {tr('Beskrivning', 'Description')}
           </h3>
           <p className="text-sm leading-relaxed text-gray-400">{campaign.description}</p>
         </div>
@@ -203,25 +205,25 @@ export function OverviewTab({ campaign }: Props) {
       <div className="grid grid-cols-3 gap-4">
         <div className="rounded-xl border border-navy bg-dark-navy p-4 text-center">
           <div className="text-2xl font-bold text-parchment">{campaign.character_level}</div>
-          <div className="text-xs text-gray-500">Level</div>
+          <div className="text-xs text-gray-500">{tr('Nivå', 'Level')}</div>
         </div>
         <div className="rounded-xl border border-navy bg-dark-navy p-4 text-center">
           <div className="text-2xl font-bold text-parchment capitalize">{campaign.status}</div>
-          <div className="text-xs text-gray-500">Status</div>
+          <div className="text-xs text-gray-500">{tr('Status', 'Status')}</div>
         </div>
         <div className="rounded-xl border border-navy bg-dark-navy p-4 text-center">
           <div className="text-2xl font-bold text-parchment">
             {new Date(campaign.created_at).toLocaleDateString()}
           </div>
-          <div className="text-xs text-gray-500">Started</div>
+          <div className="text-xs text-gray-500">{tr('Började', 'Started')}</div>
         </div>
       </div>
 
       <ConfirmDialog
         open={showUnlinkConfirm}
-        title="Ta bort synkning"
-        message="Karaktärsbladet tas bort permanent och kopplingen till D&D Beyond försvinner. Du kan koppla en ny karaktär efteråt."
-        confirmLabel="Ta bort"
+        title={tr('Ta bort kopplingen', 'Remove the link')}
+        message={tr('Karaktärsbladet och kopplingen till D&D Beyond tas bort. Du kan koppla en ny karaktär efteråt.', 'The character sheet and the link to D&D Beyond are removed. You can link a new character afterwards.')}
+        confirmLabel={tr('Ta bort', 'Delete')}
         danger
         onConfirm={handleUnlink}
         onCancel={() => setShowUnlinkConfirm(false)}

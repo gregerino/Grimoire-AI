@@ -1,217 +1,166 @@
 import { useState } from 'react'
-import { X, Sparkles, Loader2, Skull, Heart, MapPin, BookOpen, Users, History } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { Heart, Loader2, Pencil, Skull, Sparkles, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { Modal } from '@/components/ui/Modal'
 import { aiUpdateNpc } from '@/lib/api'
+import { say, toFantasyError } from '@/lib/errors'
+import { useTr } from '@/lib/i18n'
+import { dispositionColor, dispositionLabel } from '@/lib/labels'
+import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/stores/authStore'
-import { NpcPortrait } from './NpcPortrait'
+import type { Npc, NpcInteractionLog } from '@/types/database'
 import { NpcInteractionHistory } from './NpcInteractionHistory'
-import type { Npc } from '@/types/database'
+import { NpcPortrait } from './NpcPortrait'
 
 interface Props {
   npc: Npc
-  open: boolean
+  /** Entries the player has said are the same person. */
+  aliases: Npc[]
+  memories: NpcInteractionLog[]
   onClose: () => void
-  onUpdated: (npc: Npc) => void
+  onChanged: () => void
+  onOpenChapter?: (sessionId: string) => void
 }
 
-const dispositionColors = {
-  friendly: 'bg-green-400/20 text-green-400',
-  neutral: 'bg-gray-400/20 text-gray-400',
-  hostile: 'bg-red-400/20 text-red-400',
-}
+const FIELDS = ['description', 'location', 'backstory', 'relationship', 'notes'] as const
+type Fields = Record<(typeof FIELDS)[number], string>
 
-export function NpcDetailModal({ npc, open, onClose, onUpdated }: Props) {
-  const user = useAuthStore((s) => s.user)
+const toFields = (npc: Npc) => Object.fromEntries(FIELDS.map((f) => [f, npc[f] ?? ''])) as Fields
+const inputClass = 'w-full resize-none rounded-md border border-navy bg-midnight px-3 py-2 text-base text-parchment placeholder-mist focus-ring'
+
+export function NpcDetailModal({ npc, aliases, memories, onClose, onChanged, onOpenChapter }: Props) {
+  const tr = useTr()
+  const userId = useAuthStore((s) => s.user?.id)
   const [editing, setEditing] = useState(false)
-  const [aiLoading, setAiLoading] = useState(false)
-  const [aiContext, setAiContext] = useState('')
-  const [form, setForm] = useState({
-    description: npc.description ?? '',
-    notes: npc.notes ?? '',
-    location: npc.location ?? '',
-    backstory: npc.backstory ?? '',
-    relationship: npc.relationship ?? '',
-  })
+  const [form, setForm] = useState(() => toFields(npc))
+  const [context, setContext] = useState('')
+  const [updating, setUpdating] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  if (!open) return null
-
-  const handleSave = async () => {
-    const { data } = await supabase
-      .from('npcs')
-      .update(form)
-      .eq('id', npc.id)
-      .select()
-      .single()
-    if (data) {
-      onUpdated(data as Npc)
-      setEditing(false)
-    }
+  const labels: Fields = {
+    description: tr('Beskrivning', 'Description'),
+    location: tr('Plats', 'Place'),
+    backstory: tr('Bakgrund', 'Background'),
+    relationship: tr('Relation', 'Relationship'),
+    notes: tr('Anteckningar', 'Notes'),
   }
 
-  const handleAiUpdate = async () => {
-    if (!aiContext.trim()) return
-    setAiLoading(true)
+  const store = async (request: PromiseLike<{ error: unknown }>): Promise<boolean> => {
+    const { error: problem } = await request
+    setError(problem ? say('saveFailed') : null)
+    if (!problem) onChanged()
+    return !problem
+  }
+  const update = (fields: Partial<Npc>, id = npc.id) => store(supabase.from('npcs').update(fields).eq('id', id))
+
+  const askAi = async () => {
+    setUpdating(true)
+    setError(null)
     try {
-      const { npc: updated } = await aiUpdateNpc(npc.id, aiContext, user?.id)
-      if (updated) {
-        onUpdated(updated)
-        setForm({
-          description: updated.description ?? '',
-          notes: updated.notes ?? '',
-          location: updated.location ?? '',
-          backstory: updated.backstory ?? '',
-          relationship: updated.relationship ?? '',
-        })
-      }
-      setAiContext('')
-    } catch {
-      // silently fail
+      const { npc: updated } = await aiUpdateNpc(npc.id, context, userId)
+      if (updated) setForm(toFields(updated))
+      setContext('')
+      onChanged()
+    } catch (err) {
+      setError(toFantasyError(err))
     }
-    setAiLoading(false)
+    setUpdating(false)
   }
-
-  const toggleAlive = async () => {
-    const { data } = await supabase
-      .from('npcs')
-      .update({ is_alive: !npc.is_alive })
-      .eq('id', npc.id)
-      .select()
-      .single()
-    if (data) onUpdated(data as Npc)
-  }
-
-  const inputClass = 'w-full rounded-lg border border-navy bg-midnight px-3 py-2 text-sm text-parchment placeholder-gray-600 outline-none focus:border-gold/40 transition-colors'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-navy bg-dark-navy shadow-2xl">
-        {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-navy bg-dark-navy px-5 py-4">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-bold text-parchment">{npc.name}</h2>
-            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${dispositionColors[npc.disposition]}`}>
-              {npc.disposition}
-            </span>
-            {!npc.is_alive && <span className="text-xs text-red-400">(dead)</span>}
+    <Modal open onClose={onClose} title={npc.name} size="lg">
+      <div className="space-y-6">
+        <div className="flex gap-4">
+          <div className="w-28 shrink-0 sm:w-36">
+            <NpcPortrait npcId={npc.id} portraitUrl={npc.portrait_url} name={npc.name} onPortraitGenerated={onChanged} />
           </div>
-          <div className="flex items-center gap-1">
-            <button onClick={toggleAlive} className="rounded p-1.5 text-gray-500 hover:bg-navy transition-colors focus-ring" aria-label={npc.is_alive ? 'Markera som död' : 'Återuppliva'}>
-              {npc.is_alive ? <Skull className="h-4 w-4" aria-hidden="true" /> : <Heart className="h-4 w-4" aria-hidden="true" />}
-            </button>
-            <button onClick={onClose} className="rounded p-1 text-gray-500 hover:bg-navy hover:text-gray-300 focus-ring" aria-label="Stäng">
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+          <div className="min-w-0 space-y-1 text-base text-stone">
+            <p className={dispositionColor[npc.disposition]}>{dispositionLabel(npc.disposition, tr)}{!npc.is_alive && ` · ${tr('Död', 'Dead')}`}</p>
+            {(npc.race || npc.occupation) && <p>{[npc.race, npc.occupation].filter(Boolean).join(' · ')}</p>}
+            {aliases.map((alias) => (
+              <p key={alias.id}>
+                {tr('Även känd som', 'Also known as')} {alias.name}.{' '}
+                <button onClick={() => void update({ merged_into: null, distinct_from: [...(alias.distinct_from ?? []), npc.id] }, alias.id)} className="rounded-sm text-gold underline underline-offset-4 focus-ring">
+                  {tr('Dela upp igen', 'Separate again')}
+                </button>
+              </p>
+            ))}
           </div>
         </div>
 
-        <div className="space-y-4 p-5">
-          {/* Portrait */}
-          <div className="mx-auto w-48">
-            <NpcPortrait
-              npcId={npc.id}
-              portraitUrl={npc.portrait_url}
-              name={npc.name}
-              onPortraitGenerated={(url) => onUpdated({ ...npc, portrait_url: url })}
-            />
-          </div>
+        {error && <p role="alert" className="text-blood-light">{error}</p>}
 
-          {/* Basic info */}
-          <div className="flex flex-wrap gap-2 text-xs text-gray-500">
-            {npc.race && <span className="rounded bg-navy px-2 py-1">{npc.race}</span>}
-            {npc.occupation && <span className="rounded bg-navy px-2 py-1">{npc.occupation}</span>}
-          </div>
+        <section aria-labelledby="npc-memories">
+          <h3 id="npc-memories" className="font-display text-xl text-parchment">{tr('Mellan er', 'Between you')}</h3>
+          <NpcInteractionHistory memories={memories} onOpenChapter={onOpenChapter} />
+        </section>
 
-          {/* Info sections */}
-          {editing ? (
-            <div className="space-y-3">
-              <Field label="Description" value={form.description} onChange={(v) => setForm({ ...form, description: v })} textarea />
-              <Field label="Location" value={form.location} onChange={(v) => setForm({ ...form, location: v })} />
-              <Field label="Backstory" value={form.backstory} onChange={(v) => setForm({ ...form, backstory: v })} textarea />
-              <Field label="Relationship" value={form.relationship} onChange={(v) => setForm({ ...form, relationship: v })} />
-              <Field label="Notes" value={form.notes} onChange={(v) => setForm({ ...form, notes: v })} textarea />
-              <div className="flex justify-end gap-2">
-                <button onClick={() => setEditing(false)} className="rounded-lg px-3 py-1.5 text-xs text-gray-400 hover:bg-navy transition-colors">Cancel</button>
-                <button onClick={handleSave} className="rounded-lg bg-gold px-3 py-1.5 text-xs font-medium text-dark-navy hover:bg-gold-light transition-colors">Save</button>
+        {editing ? (
+          <form
+            className="space-y-3"
+            onSubmit={(e) => { e.preventDefault(); void update(form).then((saved) => saved && setEditing(false)) }}
+          >
+            {FIELDS.map((field) => (
+              <label key={field} className="block space-y-1 text-sm text-stone">
+                <span>{labels[field]}</span>
+                <textarea rows={field === 'location' || field === 'relationship' ? 1 : 2} className={inputClass} value={form[field]} onChange={(e) => setForm({ ...form, [field]: e.target.value })} />
+              </label>
+            ))}
+            <div className="flex gap-2">
+              <Button size="sm" type="submit">{tr('Spara', 'Save')}</Button>
+              <Button size="sm" variant="ghost" type="button" onClick={() => { setForm(toFields(npc)); setEditing(false) }}>{tr('Avbryt', 'Cancel')}</Button>
+            </div>
+          </form>
+        ) : (
+          <dl className="space-y-3">
+            {FIELDS.filter((field) => npc[field]).map((field) => (
+              <div key={field}>
+                <dt className="text-sm text-stone">{labels[field]}</dt>
+                <dd className="whitespace-pre-line font-body text-lg leading-normal text-parchment">{npc[field]}</dd>
               </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {npc.description && <InfoBlock icon={<BookOpen className="h-3.5 w-3.5 text-gold" />} label="Description" text={npc.description} />}
-              {npc.location && <InfoBlock icon={<MapPin className="h-3.5 w-3.5 text-blue-400" />} label="Location" text={npc.location} />}
-              {npc.backstory && <InfoBlock icon={<BookOpen className="h-3.5 w-3.5 text-purple-400" />} label="Backstory" text={npc.backstory} />}
-              {npc.relationship && <InfoBlock icon={<Users className="h-3.5 w-3.5 text-green-400" />} label="Relationship" text={npc.relationship} />}
-              {npc.notes && <InfoBlock icon={<BookOpen className="h-3.5 w-3.5 text-gray-400" />} label="Notes" text={npc.notes} />}
-              <button
-                onClick={() => setEditing(true)}
-                className="text-xs text-gold/60 hover:text-gold transition-colors"
-              >
-                Edit details
-              </button>
-            </div>
+            ))}
+          </dl>
+        )}
+
+        <div className="-ml-3 flex flex-wrap border-t border-navy pt-3">
+          {!editing && (
+            <Button size="sm" variant="ghost" onClick={() => { setForm(toFields(npc)); setEditing(true) }} icon={<Pencil className="h-4 w-4" aria-hidden="true" />}>{tr('Ändra', 'Edit')}</Button>
           )}
-
-          {/* Interaction History */}
-          <div className="rounded-xl border border-navy bg-midnight p-4">
-            <div className="mb-2 flex items-center gap-2">
-              <History className="h-3.5 w-3.5 text-blue-400" />
-              <span className="text-xs font-medium text-blue-400">Interaction History</span>
-            </div>
-            <NpcInteractionHistory npcId={npc.id} campaignId={npc.campaign_id} />
-          </div>
-
-          {/* AI Update */}
-          <div className="rounded-xl border border-navy bg-midnight p-4">
-            <div className="mb-2 flex items-center gap-2">
-              <Sparkles className="h-3.5 w-3.5 text-gold" />
-              <span className="text-xs font-medium text-gold">AI Update</span>
-            </div>
-            <p className="mb-2 text-[10px] text-gray-600">
-              Describe what happened with this NPC and the AI will update their information.
-            </p>
-            <textarea
-              className={inputClass + ' resize-none'}
-              rows={2}
-              placeholder="e.g. The party helped Elara defend her village from gnolls. She revealed she was once a member of the Harpers."
-              value={aiContext}
-              onChange={(e) => setAiContext(e.target.value)}
-            />
-            <button
-              onClick={handleAiUpdate}
-              disabled={aiLoading || !aiContext.trim()}
-              className="mt-2 flex items-center gap-1.5 rounded-lg bg-gold/20 px-3 py-1.5 text-xs font-medium text-gold hover:bg-gold/30 disabled:opacity-50 transition-colors"
-            >
-              {aiLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-              {aiLoading ? 'Updating...' : 'Update with AI'}
-            </button>
-          </div>
+          <Button size="sm" variant="ghost" onClick={() => void update({ is_alive: !npc.is_alive })} icon={npc.is_alive ? <Skull className="h-4 w-4" aria-hidden="true" /> : <Heart className="h-4 w-4" aria-hidden="true" />}>
+            {npc.is_alive ? tr('Markera som död', 'Mark as dead') : tr('Markera som levande', 'Mark as alive')}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setDeleting(true)} icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}>{tr('Ta bort', 'Delete')}</Button>
         </div>
-      </div>
-    </div>
-  )
-}
 
-function InfoBlock({ icon, label, text }: { icon: React.ReactNode; label: string; text: string }) {
-  return (
-    <div className="rounded-lg border border-navy bg-dark-navy p-3">
-      <div className="mb-1 flex items-center gap-1.5">
-        {icon}
-        <span className="text-[10px] font-medium uppercase tracking-wider text-gray-600">{label}</span>
+        <details>
+          <summary className="cursor-pointer rounded-sm text-base text-gold focus-ring">{tr('Uppdatera med AI', 'Update with AI')}</summary>
+          <div className="mt-2 space-y-2">
+            <textarea
+              className={inputClass}
+              rows={2}
+              aria-label={tr('Vad har hänt med personen?', 'What has happened with this person?')}
+              placeholder={tr('Vad har hänt med personen?', 'What has happened with this person?')}
+              value={context}
+              onChange={(e) => setContext(e.target.value)}
+            />
+            <Button size="sm" variant="outline" onClick={() => void askAi()} disabled={updating || !context.trim()} icon={updating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}>
+              {tr('Uppdatera', 'Update')}
+            </Button>
+          </div>
+        </details>
       </div>
-      <p className="text-sm leading-relaxed text-gray-400">{text}</p>
-    </div>
-  )
-}
 
-function Field({ label, value, onChange, textarea }: { label: string; value: string; onChange: (v: string) => void; textarea?: boolean }) {
-  const inputClass = 'w-full rounded-lg border border-navy bg-midnight px-3 py-2 text-sm text-parchment placeholder-gray-600 outline-none focus:border-gold/40 transition-colors'
-  return (
-    <div>
-      <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-gray-600">{label}</label>
-      {textarea ? (
-        <textarea className={inputClass + ' resize-none'} rows={2} value={value} onChange={(e) => onChange(e.target.value)} />
-      ) : (
-        <input className={inputClass} value={value} onChange={(e) => onChange(e.target.value)} />
-      )}
-    </div>
+      <ConfirmDialog
+        open={deleting}
+        title={tr(`Ta bort ${npc.name}?`, `Delete ${npc.name}?`)}
+        message={tr('Personen och era gemensamma minnen tas bort. Det går inte att ångra.', 'The person and your shared memories are removed. This cannot be undone.')}
+        confirmLabel={tr('Ta bort', 'Delete')}
+        danger
+        onConfirm={() => void store(supabase.from('npcs').delete().eq('id', npc.id)).then((gone) => (gone ? onClose() : setDeleting(false)))}
+        onCancel={() => setDeleting(false)}
+      />
+    </Modal>
   )
 }

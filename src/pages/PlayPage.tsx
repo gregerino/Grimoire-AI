@@ -1,718 +1,354 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
-import { useParams, Link } from 'react-router-dom'
-import {
-  ArrowLeft, Plus, Loader2,
-  Bot, Volume2, VolumeX, Square, Pause, Play,
-  PanelLeftOpen, PanelLeftClose, HelpCircle,
-} from 'lucide-react'
-import { useAuthStore } from '@/stores/authStore'
-import { useCombatStore } from '@/stores/combatStore'
-import {
-  sendChatMessage,
-  createSession,
-  listSessions,
-  updateSession,
-  summarizeSession,
-  saveMessage,
-  getMessages,
-  getCharacterSheet,
-} from '@/lib/api'
-import type { GameState } from '@/lib/api'
-import type { Condition } from '@/types/combat'
-import { supabase } from '@/lib/supabase'
-import { NpcTab } from '@/components/campaign/tabs/NpcTab'
-import { QuestTab } from '@/components/campaign/tabs/QuestTab'
-import { InventoryTab } from '@/components/campaign/tabs/InventoryTab'
-import { PdfLibrary } from '@/components/pdf/PdfLibrary'
-import { GameStatePanel } from '@/components/chat/GameStatePanel'
-import { CharacterPanel } from '@/components/character/CharacterPanel'
-import { CombatTracker } from '@/components/combat/CombatTracker'
-import { SessionHistory } from '@/components/session/SessionHistory'
-import { SessionReader } from '@/components/session/SessionReader'
-import { useSpeech } from '@/hooks/useSpeech'
-import { useSpeechStore } from '@/stores/speechStore'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { Loader2, X } from 'lucide-react'
 import { AudioMixer } from '@/components/audio/AudioMixer'
-import { useAudio } from '@/hooks/useAudio'
-import type { AmbientType, MusicMood, SfxType } from '@/stores/audioStore'
-import type { SttLanguage } from '@/hooks/useSpeechRecognition'
-import { LocationList } from '@/components/world/LocationList'
-import { ReputationPanel } from '@/components/world/ReputationPanel'
+import { GoalsTab } from '@/components/campaign/tabs/GoalsTab'
+import { InventoryTab } from '@/components/campaign/tabs/InventoryTab'
 import { MemoryTab } from '@/components/campaign/tabs/MemoryTab'
 import { NotesTab } from '@/components/campaign/tabs/NotesTab'
-import { useInventoryStore } from '@/stores/inventoryStore'
-import { useTimeStore, TIME_ICONS } from '@/stores/timeStore'
+import { NpcTab } from '@/components/campaign/tabs/NpcTab'
+import { QuestTab } from '@/components/campaign/tabs/QuestTab'
+import { SidekickTab } from '@/components/campaign/tabs/SidekickTab'
+import { CharacterPanel } from '@/components/character/CharacterPanel'
+import { GameStatePanel } from '@/components/chat/GameStatePanel'
+import { CombatTracker } from '@/components/combat/CombatTracker'
 import { LootReveal } from '@/components/loot/LootReveal'
-import { toFantasyError } from '@/lib/errors'
-
+import { PdfLibrary } from '@/components/pdf/PdfLibrary'
+import { AreaNav } from '@/components/play/AreaNav'
+import { AreaPanel } from '@/components/play/AreaPanel'
+import { firstTab, type AreaId, type OpenPanel } from '@/components/play/areas'
+import { CombatStartNotice } from '@/components/play/GameOverlays'
+import { GameSettings } from '@/components/play/GameSettings'
 import { NarrativePanel } from '@/components/play/NarrativePanel'
-import { GameSidebar, type SidebarPanel } from '@/components/play/GameSidebar'
 import { PlayerInput } from '@/components/play/PlayerInput'
-import { CombatStartOverlay } from '@/components/play/GameOverlays'
+import { SceneHeader } from '@/components/play/SceneHeader'
+import { SceneImage } from '@/components/play/SceneImage'
+import { SceneIntro } from '@/components/play/SceneIntro'
+import { ChapterList } from '@/components/session/ChapterList'
+import { ChapterReader } from '@/components/session/ChapterReader'
+import { Button } from '@/components/ui/Button'
+import { LocationList } from '@/components/world/LocationList'
+import { ReputationPanel } from '@/components/world/ReputationPanel'
+import { useAudio } from '@/hooks/useAudio'
+import { useDraft } from '@/hooks/useDraft'
+import { usePlaySession } from '@/hooks/usePlaySession'
 import { useQuietMode } from '@/hooks/useQuietMode'
-import { HowToGuide } from '@/components/HowToGuide'
+import { useSpeech } from '@/hooks/useSpeech'
+import type { SttLanguage } from '@/hooks/useSpeechRecognition'
+import { useVisibleHeight } from '@/hooks/useVisibleHeight'
+import type { GameState } from '@/lib/api'
+import { useTr } from '@/lib/i18n'
+import { detectPendingRoll, diceDisplay } from '@/lib/narrative'
+import { cleanForSpeech } from '@/lib/speech-text'
+import { useAuthStore } from '@/stores/authStore'
+import type { AmbientType, MusicMood, SfxType } from '@/stores/audioStore'
+import { useSpeechStore } from '@/stores/speechStore'
+import { useWorldStore } from '@/stores/worldStore'
 
-import type { Session, Campaign, AiProvider } from '@/types/database'
-
-interface Message {
-  role: 'user' | 'assistant'
-  content: string
-}
+const MODEL_ADMIN = 'marcus.hultberg@live.se'
 
 export function PlayPage() {
   const { id } = useParams()
   const user = useAuthStore((s) => s.user)
-  const [messages, setMessages] = useState<Message[]>([])
-  const [input, setInput] = useState('')
-  const [skillInput, setSkillInput] = useState('')
-  const [streaming, setStreaming] = useState(false)
-  const [currentSession, setCurrentSession] = useState<Session | null>(null)
-  const [sessions, setSessions] = useState<Session[]>([])
-  const [sidebarPanel, setSidebarPanel] = useState<SidebarPanel>(null)
-  const [loadingSession, setLoadingSession] = useState(false)
-  const [campaign, setCampaign] = useState<Campaign | null>(null)
-  const [aiProvider, setAiProvider] = useState<AiProvider>('claude')
-  const [summarizing, setSummarizing] = useState(false)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  const { speakPlain, enqueueSentence, stop: stopSpeech, pause: pauseSpeech, resume: resumeSpeech, resetStopped, speaking, paused: speechPaused } = useSpeech()
-  const ttsBufferRef = useRef('')
+  if (!id || !user) return null
+  // The key gives each campaign its own state: nothing carries over.
+  return <Play key={id} campaignId={id} userId={user.id} canChooseModel={user.email === MODEL_ADMIN} />
+}
+
+interface PlayProps {
+  campaignId: string
+  userId: string
+  canChooseModel: boolean
+}
+
+function Play({ campaignId, userId, canChooseModel }: PlayProps) {
+  const tr = useTr()
+  const [params, setParams] = useSearchParams()
+  const [panel, setPanel] = useState<OpenPanel | null>(null)
+  const [focusNpcId, setFocusNpcId] = useState<string | null>(null)
+  const [goalDraft, setGoalDraft] = useState<string | null>(null)
+  const [input, setInput] = useDraft(`${campaignId}:say`)
+  const [rollInput, setRollInput] = useDraft(`${campaignId}:roll`)
+  const [loot, setLoot] = useState<Pick<GameState, 'lootFound' | 'currencyFound'> | null>(null)
+  const [combatNotice, setCombatNotice] = useState(false)
+  const opener = useRef<HTMLElement | null>(null)
+
+  useVisibleHeight()
+  useQuietMode()
+
+  // --- Voice and sound ---
+  const { speakPlain, enqueueSentence, stop, pause, resume, resetStopped, speaking, paused } = useSpeech()
   const speechEnabled = useSpeechStore((s) => s.enabled)
   const autoRead = useSpeechStore((s) => s.autoRead)
   const ttsLanguage = useSpeechStore((s) => s.ttsLanguage)
-  const [micListening, setMicListening] = useState(false)
-  const [readingSession, setReadingSession] = useState<Session | null>(null)
   const sttLang: SttLanguage = ttsLanguage === 'sv' ? 'sv-SE' : 'en-US'
   const { playAmbient, playMusic, playSfx, stopAll: stopAudio, tryUnlock: unlockAudio } = useAudio()
-  const autoSavingRef = useRef(false)
-  const [showCombatOverlay, setShowCombatOverlay] = useState(false)
-  const [pendingLoot, setPendingLoot] = useState<{
-    items: GameState['lootFound']
-    currency?: GameState['currencyFound']
-    narrative?: string
-  } | null>(null)
+  const unspoken = useRef('')
 
-  const quietMode = useQuietMode()
-  const [showHowTo, setShowHowTo] = useState(false)
-  const { worldTime, fetchTime } = useTimeStore()
-
-  useEffect(() => {
-    if (id) fetchTime(id)
-  }, [id, fetchTime])
-
-  // --- Auto-save logic (unchanged) ---
-  const autoSaveSession = useCallback(async () => {
-    if (autoSavingRef.current || !currentSession || !id || messages.length === 0) return
-    autoSavingRef.current = true
-    try {
-      await summarizeSession(currentSession.id, id, campaign?.character_name ?? undefined, user?.id)
-    } catch {
-      await updateSession(currentSession.id, { ended_at: new Date().toISOString() })
+  const speakSoFar = useCallback((chunk: string) => {
+    if (!speechEnabled || !autoRead) return
+    // Split at sentence and paragraph ends so the voice can start early.
+    const parts = (unspoken.current + chunk).split(/(?<=[.!?])\s+(?=[A-ZÅÄÖ"'])|(?<=\n\n)/)
+    unspoken.current = parts.pop() ?? ''
+    for (const part of parts) {
+      const text = cleanForSpeech(part)
+      if (text) enqueueSentence(text)
     }
-  }, [currentSession, id, messages.length, campaign?.character_name])
+  }, [speechEnabled, autoRead, enqueueSentence])
 
-  useEffect(() => {
-    const handler = () => {
-      if (!currentSession || !id || messages.length === 0) return
-      const body = JSON.stringify({
-        campaign_id: id,
-        character_name: campaign?.character_name ?? undefined,
-      })
-      navigator.sendBeacon(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:3001/api'}/session/${currentSession.id}/summarize`,
-        new Blob([body], { type: 'application/json' }),
-      )
-    }
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [currentSession, id, messages.length, campaign?.character_name])
-
-  const autoSaveRef = useRef(autoSaveSession)
-  autoSaveRef.current = autoSaveSession
-  useEffect(() => {
-    return () => { autoSaveRef.current() }
-  }, [])
-
-  const fetchCampaign = useCallback(async () => {
-    if (!id) return
-    const { data } = await supabase
-      .from('campaigns')
-      .select('*')
-      .eq('id', id)
-      .single()
-    if (data) {
-      setCampaign(data as Campaign)
-      setAiProvider((data as Campaign).ai_provider || 'claude')
-    }
-  }, [id])
-
-  useEffect(() => { fetchCampaign() }, [fetchCampaign])
-
-  const fetchSessions = useCallback(async () => {
-    if (!id) return
-    const { sessions: data } = await listSessions(id)
-    setSessions(data)
-  }, [id])
-
-  useEffect(() => {
-    fetchSessions()
-  }, [fetchSessions])
-
-  // --- Text processing (unchanged) ---
-  const stripOracleText = (text: string) =>
-    text
-      .replace(/\[Oracle:.*?\]/g, '')
-      .replace(/^>?\s*Roll:\s*\d+.*$/gim, '')
-      .replace(/^>?\s*\d+\s*[—–-]\s*(Exceptional\s+)?(Yes|No|Extreme\s+Yes|Extreme\s+No)\.?.*$/gim, '')
-      .replace(/\n{3,}/g, '\n\n')
-
-  const cleanForSpeech = (text: string) =>
-    text
-      .replace(/```[\s\S]*?```/g, '')
-      .replace(/\*\*([^*]+)\*\*/g, '$1')
-      .replace(/\*([^*]+)\*/g, '$1')
-      .replace(/^#{1,3}\s+.+$/gm, '')
-      .replace(/\[.*?\]\(.*?\)/g, '')
-      .replace(/\[.*?\]/g, '')
-      .replace(/^>?\s*Roll:\s*\d+.*$/gim, '')
-      .replace(/^>?\s*\d+\s*[—–-]\s*(Exceptional\s+)?(Yes|No|Extreme\s+Yes|Extreme\s+No)\.?.*$/gim, '')
-      // Strip attack/damage/save roll lines: "Attack roll: d20+3 = 7 vs AC 13"
-      .replace(/^.*(?:attack roll|damage roll|saving throw|initiative roll|spell attack).*$/gim, '')
-      // Strip lines with inline dice results: "d20+3 = 7" or "1d6 = 4"
-      .replace(/^.*\d*d\d+[^=\n]*=\s*\d+.*$/gim, '')
-      // Strip instructional lines directed at the player
-      .replace(/^(?:now |please |go ahead and )?roll\b.*$/gim, '')
-      .replace(/^as a (?:level \d+ )?[a-z]+ you\b.*$/gim, '')
-      .replace(/^(?:you get |you have |you can |you may |you need to |you roll |add your |don't forget ).*\d+d\d+.*$/gim, '')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim()
-
-  const flushTtsBuffer = useCallback(() => {
-    const text = cleanForSpeech(ttsBufferRef.current)
-    ttsBufferRef.current = ''
+  const speakRest = useCallback(() => {
+    const text = cleanForSpeech(unspoken.current)
+    unspoken.current = ''
     if (text) enqueueSentence(text)
   }, [enqueueSentence])
 
-  const handleStreamChunkForTts = useCallback(
-    (chunk: string) => {
-      if (!speechEnabled || !autoRead) return
-      ttsBufferRef.current += chunk
-      // Split on sentence endings or paragraph breaks so TTS starts sooner
-      const parts = ttsBufferRef.current.split(/(?<=[.!?])\s+(?=[A-ZÅÄÖ"'])|(?<=\n\n)/)
-      if (parts.length > 1) {
-        for (let i = 0; i < parts.length - 1; i++) {
-          const cleaned = cleanForSpeech(parts[i])
-          if (cleaned) enqueueSentence(cleaned)
-        }
-        ttsBufferRef.current = parts[parts.length - 1]
-      }
-    },
-    [speechEnabled, autoRead, enqueueSentence],
-  )
-
-  const handleSttTranscript = useCallback((text: string) => {
-    setInput((prev) => {
-      const trimmed = prev.trimEnd()
-      return trimmed ? `${trimmed} ${text}` : text
-    })
-  }, [])
-
-  const handleSttInterim = useCallback(() => {}, [])
-
-  if (!id || !user) return null
-
-  const togglePanel = (panel: SidebarPanel) => {
-    setSidebarPanel((prev) => (prev === panel ? null : panel))
+  const speakNow = (text: string) => {
+    stop()
+    speakPlain(cleanForSpeech(text))
   }
 
-  const startNewSession = async () => {
-    setLoadingSession(true)
-    const { session } = await createSession(id)
-    setCurrentSession(session)
-    setMessages([])
-    setSidebarPanel(null)
-    setLoadingSession(false)
-    await fetchSessions()
-    inputRef.current?.focus()
-  }
+  // --- What a reply changes on screen ---
+  const onGameState = useCallback((state: GameState) => {
+    if (state.combatStart) {
+      setCombatNotice(true)
+      // Beside the story only. On a phone the panel would cover it.
+      if (window.matchMedia('(min-width: 64rem)').matches) setPanel((open) => open ?? firstTab('combat'))
+    }
+    if (state.audio?.ambient !== undefined) playAmbient(state.audio.ambient as AmbientType | null)
+    if (state.audio?.music !== undefined) playMusic(state.audio.music as MusicMood | null)
+    for (const sfx of state.audio?.sfx ?? []) playSfx(sfx as SfxType)
+    if (state.levelUp) playSfx('level_up' as SfxType)
+    if (state.lootFound?.length || state.currencyFound) setLoot({ lootFound: state.lootFound, currencyFound: state.currencyFound })
+  }, [playAmbient, playMusic, playSfx])
 
-  const loadSession = async (session: Session) => {
-    setLoadingSession(true)
-    setCurrentSession(session)
-    const { messages: data } = await getMessages(session.id)
-    setMessages(data.map((m: { role: string; content: string }) => ({
-      role: m.role as 'user' | 'assistant',
-      content: m.content,
-    })))
-    setLoadingSession(false)
-    inputRef.current?.focus()
-  }
+  const play = usePlaySession({
+    campaignId, userId, ttsLanguage, onStoryChunk: speakSoFar, onStoryDone: speakRest, onGameState,
+  })
+  const { campaign, moment, messages, streaming } = play
 
-  const handleSend = async (opts?: { text?: string; displayText?: string; muteResponse?: boolean }) => {
-    const text = (opts?.text ?? input).trim()
-    if (!text || streaming) return
+  const currentLocationId = campaign?.current_location_id ?? null
+  useEffect(() => {
+    const world = useWorldStore.getState()
+    world.setCurrentLocationId(currentLocationId)
+  }, [currentLocationId])
+  useEffect(() => () => useWorldStore.getState().setSelectedLocationId(null), [])
+
+  // --- Turns ---
+  const send = async (displayed: string, modelText?: string) => {
     unlockAudio()
-    const mute = opts?.muteResponse ?? false
-    const display = opts?.displayText ?? text
-
-    let session = currentSession
-    if (!session) {
-      const { session: newSession } = await createSession(id)
-      session = newSession
-      setCurrentSession(newSession)
-      await fetchSessions()
-    }
-
-    if (!opts?.text) setInput('')
-    setStreaming(true)
-    ttsBufferRef.current = ''
-    if (speaking) stopSpeech()
-    if (!mute) resetStopped()
-
-    const userMessage: Message = { role: 'user', content: display }
-    setMessages((prev) => [...prev, userMessage])
-    saveMessage(session!.id, id, 'user', display)
-
-    const assistantMessage: Message = { role: 'assistant', content: '' }
-    setMessages((prev) => [...prev, assistantMessage])
-
-    const history = messages.map((m) => ({ role: m.role, content: m.content }))
-    let fullResponse = ''
-    let prevDisplayLen = 0
-
-    await sendChatMessage(
-      text,
-      id,
-      session!.id,
-      history,
-      (chunk) => {
-        fullResponse += chunk
-        const display = stripOracleText(
-          fullResponse
-            .replace(/```gamestate[\s\S]*?```/g, '')
-            .replace(/```speech[\s\S]*?```/g, '')
-            .replace(/```(?![\s\S]*```)[\s\S]*$/g, '')
-        ).trim()
-        if (!mute && display.length > prevDisplayLen) {
-          handleStreamChunkForTts(display.slice(prevDisplayLen))
-          prevDisplayLen = display.length
-        }
-        setMessages((prev) => {
-          const updated = [...prev]
-          const last = updated[updated.length - 1]
-          if (last.role === 'assistant') {
-            updated[updated.length - 1] = { ...last, content: display }
-          }
-          return updated
-        })
-      },
-      async (gameState: GameState) => {
-        setMessages((prev) => {
-          const updated = [...prev]
-          const last = updated[updated.length - 1]
-          if (last.role === 'assistant') {
-            updated[updated.length - 1] = {
-              ...last,
-              content: stripOracleText(
-                last.content
-                  .replace(/```gamestate[\s\S]*?```/g, '')
-                  .replace(/```speech[\s\S]*?```/g, '')
-              ).trim(),
-            }
-          }
-          return updated
-        })
-
-        const combat = useCombatStore.getState()
-
-        if (gameState.combatStart) {
-          if (!combat.inCombat) setShowCombatOverlay(true)
-          let charData: Record<string, unknown> | null = null
-          try {
-            const result = await getCharacterSheet(id)
-            charData = result.character
-          } catch { /* no character sheet */ }
-
-          if (charData) {
-            const dexMod = Math.floor((((charData.stats as Record<string, number>)?.DEX ?? 10) - 10) / 2)
-            const playerInit = gameState.combatStart.playerInitiative ?? (Math.floor(Math.random() * 20) + 1 + dexMod)
-            combat.startCombat(gameState.combatStart.enemies, {
-              name: (charData.name as string) || campaign?.character_name || 'Player',
-              initiative: playerInit,
-              hp: { current: (charData.hp as { current: number; max: number })?.current ?? campaign?.current_hp ?? 20, max: (charData.hp as { current: number; max: number })?.max ?? campaign?.max_hp ?? 20 },
-              ac: (charData.ac as number) ?? 10,
-              conditions: (charData.activeConditions as Condition[]) ?? [],
-            })
-          } else {
-            combat.startCombat(gameState.combatStart.enemies, {
-              name: campaign?.character_name || 'Player',
-              initiative: gameState.combatStart.playerInitiative ?? 10,
-              hp: { current: campaign?.current_hp ?? 20, max: campaign?.max_hp ?? 20 },
-              ac: 10,
-            })
-          }
-          setSidebarPanel('combat')
-        }
-
-        if (gameState.combatEnd) combat.endCombat()
-
-        if (gameState.combatDamage) {
-          for (const d of gameState.combatDamage) combat.applyDamage(d.target, d.amount)
-        }
-
-        if (gameState.combatHealing) {
-          for (const h of gameState.combatHealing) combat.applyHealing(h.target, h.amount)
-        }
-
-        if (gameState.conditionsApplied) {
-          for (const c of gameState.conditionsApplied) combat.addCondition(c.target, c.condition as Condition)
-        }
-
-        if (gameState.conditionsLifted) {
-          for (const c of gameState.conditionsLifted) combat.removeCondition(c.target, c.condition as Condition)
-        }
-
-        if (gameState.deathSaveResult) {
-          const player = combat.initiativeOrder.find((c) => c.isPlayer)
-          if (player && player.hp.current === 0) combat.rollDeathSave(gameState.deathSaveResult.roll)
-        }
-
-        if (gameState.audio) {
-          if (gameState.audio.ambient !== undefined) {
-            playAmbient(gameState.audio.ambient as AmbientType | null)
-          }
-          if (gameState.audio.music !== undefined) {
-            playMusic(gameState.audio.music as MusicMood | null)
-          }
-          if (gameState.audio.sfx) {
-            for (const sfx of gameState.audio.sfx) {
-              playSfx(sfx as SfxType)
-            }
-          }
-        }
-
-        if (gameState.levelUp) {
-          playSfx('level_up' as SfxType)
-          fetchCampaign()
-        }
-
-        if (gameState.lootFound?.length || gameState.currencyFound) {
-          if (gameState.lootFound?.length) {
-            const inserts = gameState.lootFound.map((item) => ({
-              campaign_id: id,
-              name: item.name,
-              category: item.category || 'other',
-              description: item.description || null,
-              rarity: item.rarity || 'common',
-              weight: item.weight || 0,
-              value_gp: item.value_gp || 0,
-              value_sp: item.value_sp || 0,
-              value_cp: item.value_cp || 0,
-              properties: item.properties || {},
-              quantity: 1,
-            }))
-            await supabase.from('inventory_items').insert(inserts)
-          }
-
-          if (gameState.currencyFound) {
-            const { gp = 0, sp = 0, cp = 0 } = gameState.currencyFound
-            if (gp > 0 || sp > 0 || cp > 0) {
-              await useInventoryStore.getState().addCurrency(id, { gp, sp, cp })
-            }
-          }
-
-          setPendingLoot({
-            items: gameState.lootFound || [],
-            currency: gameState.currencyFound,
-          })
-        }
-
-        if (gameState.timeAdvance && gameState.timeAdvance > 0) {
-          await useTimeStore.getState().advanceTime(id, gameState.timeAdvance)
-        }
-      },
-      () => {
-        setStreaming(false)
-        if (!mute) flushTtsBuffer()
-        const cleanResponse = stripOracleText(
-          fullResponse
-            .replace(/```gamestate[\s\S]*?```/g, '')
-            .replace(/```speech[\s\S]*?```/g, '')
-        ).trim()
-        setMessages((prev) => {
-          const updated = [...prev]
-          const last = updated[updated.length - 1]
-          if (last?.role === 'assistant') {
-            updated[updated.length - 1] = { ...last, content: cleanResponse }
-          }
-          return updated
-        })
-        saveMessage(session!.id, id, 'assistant', cleanResponse)
-        inputRef.current?.focus()
-      },
-      (error) => {
-        setMessages((prev) => {
-          const updated = [...prev]
-          updated[updated.length - 1] = {
-            role: 'assistant',
-            content: `*${toFantasyError(error)}*`,
-          }
-          return updated
-        })
-        setStreaming(false)
-      },
-      aiProvider,
-      ttsLanguage,
-      undefined,
-      user?.id,
-    )
+    if (speaking) stop()
+    unspoken.current = ''
+    resetStopped()
+    return play.send(displayed, modelText)
   }
 
-  const endSession = async () => {
-    if (!currentSession || !id) return
-    const endedSession = { ...currentSession }
-    autoSavingRef.current = true
-    setSummarizing(true)
-    try {
-      await summarizeSession(currentSession.id, id, campaign?.character_name ?? undefined, user?.id)
-    } catch {
-      await updateSession(currentSession.id, { ended_at: new Date().toISOString() })
-    }
-    setSummarizing(false)
-    setCurrentSession(null)
-    setMessages([])
-    stopAudio()
-    const { sessions: refreshed } = await listSessions(id)
-    setSessions(refreshed)
-    autoSavingRef.current = false
-    const updated = refreshed.find((s: Session) => s.id === endedSession.id)
-    if (updated) setReadingSession(updated)
-  }
-
-  const handleSkillSend = () => {
-    const text = skillInput.trim()
+  const say = async () => {
+    const text = input.trim()
     if (!text || streaming) return
-    setSkillInput('')
-    const num = Number(text)
-    const isResult = Number.isInteger(num) && num >= 1 && num <= 30
-    if (isResult) {
-      handleSend({ text: `[Skill Check Result: ${num}] The player rolled a ${num}. Narrate the outcome.`, displayText: `🎲 ${num}`, muteResponse: false })
-    } else {
-      handleSend({ text: `[Skill Check Request] ${text}`, displayText: text, muteResponse: false })
-    }
+    // The draft is only cleared once the turn is safely stored.
+    if (await send(text)) setInput((now) => (now.trim() === text ? '' : now))
   }
+
+  const sendRoll = async () => {
+    const text = rollInput.trim()
+    if (!text || streaming) return
+    const result = Number(text)
+    const isResult = Number.isInteger(result) && result >= 1 && result <= 30
+    const sent = isResult ? await send(diceDisplay(result)) : await send(text, `[Skill Check Request] ${text}`)
+    if (sent) setRollInput('')
+  }
+
+  const begin = () =>
+    void send(moment?.kind === 'new' ? tr('Jag är redo. Berättelsen kan börja.', 'I am ready. Let the story begin.') : tr('Jag fortsätter där vi var.', 'I continue from where we were.'))
+
+  // --- Panels and diary ---
+  const chapterId = params.get('chapter')
+  const chapters = play.sessions.filter((s) => s.ended_at)
+  const chapterIndex = chapters.findIndex((s) => s.id === chapterId)
+  const chapter = chapterIndex >= 0 ? chapters[chapterIndex] : null
+
+  const openChapter = useCallback((sessionId: string) => {
+    setParams({ chapter: sessionId })
+    if (!window.matchMedia('(min-width: 48rem)').matches) setPanel(null)
+  }, [setParams])
+  const closeChapter = useCallback(() => setParams({}), [setParams])
+
+  const openPanel = (next: OpenPanel) => {
+    opener.current = document.activeElement as HTMLElement | null
+    setPanel(next)
+  }
+  const closePanel = useCallback(() => {
+    setPanel(null)
+    setFocusNpcId(null)
+    setGoalDraft(null)
+    // Back to the word or button that opened the panel.
+    requestAnimationFrame(() => opener.current?.isConnected && opener.current.focus())
+  }, [])
+  const toggleArea = (area: AreaId) => (panel?.area === area ? closePanel() : openPanel(firstTab(area)))
+
+  const openNpc = (npcId: string) => {
+    openPanel({ area: 'world', tab: 'npcs' })
+    setFocusNpcId(npcId)
+  }
+  const openLocation = (locationId: string) => {
+    useWorldStore.getState().setSelectedLocationId(locationId)
+    openPanel({ area: 'world', tab: 'locations' })
+  }
+
+  const endSession = async (read: boolean) => {
+    const ended = await play.end()
+    if (!ended) return
+    stop()
+    stopAudio()
+    setPanel(null)
+    if (read) openChapter(ended.id)
+  }
+
+  const closeLoot = useCallback(() => setLoot(null), [])
+  const lootSound = useCallback(() => playSfx('loot_pickup'), [playSfx])
+
+  const lastMessage = messages[messages.length - 1]
+  const pendingRoll = !streaming && lastMessage?.role === 'assistant' ? detectPendingRoll(lastMessage.content) : null
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] flex-col">
-      {/* ─── Compact header bar ─── */}
-      <div className="flex items-center justify-between border-b border-navy/30 bg-midnight/80 backdrop-blur-sm px-4 py-1.5">
-        <div className="flex items-center gap-2">
-          {/* Sidebar toggle */}
-          <button
-            onClick={() => togglePanel(sidebarPanel ? null : 'character')}
-            className={`rounded p-1 transition-colors focus-ring ${sidebarPanel ? 'text-gold' : 'text-mist hover:text-stone'}`}
-            aria-label={sidebarPanel ? 'Stäng sidopanel' : 'Öppna sidopanel'}
-            aria-expanded={!!sidebarPanel}
-          >
-            {sidebarPanel ? <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" /> : <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />}
-          </button>
-          <div className="h-3 w-px bg-navy/30" />
-          <Link
-            to={`/campaign/${id}`}
-            className="inline-flex items-center gap-1 text-xs text-mist hover:text-gold transition-colors"
-          >
-            <ArrowLeft className="h-3 w-3" />
-            <span className="hidden sm:inline">Campaign</span>
-          </Link>
-          <div className="h-3 w-px bg-navy/30" />
-          <button
-            onClick={() => setShowHowTo(true)}
-            className="rounded p-1 text-mist hover:text-gold transition-colors focus-ring"
-            aria-label="Hur man spelar"
-          >
-            <HelpCircle className="h-3.5 w-3.5" />
-          </button>
-          {campaign && (
-            <>
-              <div className="h-3 w-px bg-navy/50" />
-              <span className="font-display text-xs font-semibold tracking-wide text-parchment/70">
-                {campaign.character_name}
-              </span>
-              <span className="text-[10px] text-mist">
-                Lvl {campaign.character_level} {campaign.character_class}
-              </span>
-              {campaign.setting && (
-                <>
-                  <div className="h-3 w-px bg-navy/50 hidden sm:block" />
-                  <span className="hidden sm:inline text-[10px] text-stone">
-                    {campaign.setting}
-                  </span>
-                </>
-              )}
-              {worldTime.day != null && (
-                <>
-                  <span className="text-[10px] text-mist/60">
-                    {TIME_ICONS[worldTime.timeOfDay]} Day {worldTime.day}
-                  </span>
-                </>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1">
-          {/* AI provider toggle – admin only */}
-          {user.email === 'marcus.hultberg@live.se' && (
-            <button
-              onClick={() => {
-                const next: AiProvider = aiProvider === 'claude' ? 'openai' : 'claude'
-                setAiProvider(next)
-                if (id) supabase.from('campaigns').update({ ai_provider: next }).eq('id', id).then()
-              }}
-              className="flex items-center gap-1 rounded px-2 py-1 text-[10px] text-mist hover:text-parchment transition-colors focus-ring"
-              aria-label={`Byt AI-modell, nuvarande: ${aiProvider === 'claude' ? 'Claude' : 'GPT-6.3'}`}
-            >
-              <Bot className="h-3 w-3" aria-hidden="true" />
-              <span>{aiProvider === 'claude' ? 'Claude' : 'GPT-6.3'}</span>
-            </button>
-          )}
-
-          <div className="h-3 w-px bg-navy/30" />
-
-          {/* Quiet mode + TTS controls */}
-          {quietMode && (
-            <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] text-red-400 border border-red-500/20">
-              Tyst
-            </span>
-          )}
-          <button
-            onClick={() => useSpeechStore.getState().setEnabled(!speechEnabled)}
-            className={`rounded p-1 transition-colors focus-ring ${speechEnabled ? 'text-gold' : 'text-mist hover:text-stone'}`}
-            aria-label={speechEnabled ? 'Stäng av text-till-tal' : 'Slå på text-till-tal'}
-            aria-pressed={speechEnabled}
-          >
-            {speechEnabled ? <Volume2 className="h-3.5 w-3.5" aria-hidden="true" /> : <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />}
-          </button>
-          {speaking && (
-            <>
-              <button onClick={speechPaused ? resumeSpeech : pauseSpeech} className="rounded p-1 text-gold hover:bg-navy/30 focus-ring" aria-label={speechPaused ? 'Återuppta uppläsning' : 'Pausa uppläsning'}>
-                {speechPaused ? <Play className="h-3 w-3" aria-hidden="true" /> : <Pause className="h-3 w-3" aria-hidden="true" />}
-              </button>
-              <button onClick={stopSpeech} className="rounded p-1 text-gold hover:bg-navy/30 focus-ring" aria-label="Stoppa uppläsning">
-                <Square className="h-2.5 w-2.5" aria-hidden="true" />
-              </button>
-            </>
-          )}
-
-          <div className="h-3 w-px bg-navy/30" />
-
-          {/* Session controls */}
-          {currentSession && (
-            <button
-              onClick={endSession}
-              disabled={summarizing}
-              className="rounded px-2 py-1 text-[10px] text-mist hover:text-parchment disabled:opacity-50 transition-colors"
-            >
-              {summarizing ? <Loader2 className="h-3 w-3 animate-spin inline mr-1" /> : null}
-              {summarizing ? 'Writing diary...' : 'End Session'}
-            </button>
-          )}
-          <button
-            onClick={startNewSession}
-            disabled={loadingSession}
-            className="rounded p-1 text-mist hover:text-gold transition-colors focus-ring"
-            aria-label="Ny session"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-
-        </div>
-      </div>
-
-      {/* ─── Main content ─── */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left: Sidebar */}
-        <GameSidebar activePanel={sidebarPanel} onTogglePanel={togglePanel}>
-          {sidebarPanel === 'history' && (
-            <SessionHistory
-              sessions={sessions}
-              onLoadSession={loadSession}
-              onReadSession={(s) => setReadingSession(s)}
-            />
-          )}
-          {sidebarPanel === 'gamestate' && campaign && <GameStatePanel campaign={campaign} />}
-          {sidebarPanel === 'npcs' && <NpcTab campaignId={id} />}
-          {sidebarPanel === 'quests' && <QuestTab campaignId={id} />}
-          {sidebarPanel === 'inventory' && <InventoryTab campaignId={id} />}
-          {sidebarPanel === 'character' && <CharacterPanel campaignId={id} />}
-          {sidebarPanel === 'combat' && <CombatTracker />}
-          {sidebarPanel === 'library' && <PdfLibrary campaignId={id} userId={user.id} />}
-          {sidebarPanel === 'audio' && <AudioMixer />}
-          {sidebarPanel === 'locations' && <LocationList campaignId={id} sessionId={currentSession?.id ?? null} />}
-          {sidebarPanel === 'reputation' && <ReputationPanel campaignId={id} />}
-          {sidebarPanel === 'notes' && <NotesTab campaignId={id} compact />}
-          {sidebarPanel === 'memory' && <MemoryTab campaignId={id} />}
-        </GameSidebar>
-
-        {/* Right: Narrative area */}
-        <div className="relative flex flex-1 flex-col">
-          {/* Session reader overlay */}
-          {readingSession && (
-            <SessionReader
-              session={readingSession}
-              onClose={() => setReadingSession(null)}
-              onSpeak={(text) => { stopSpeech(); speakPlain(text) }}
-              speechEnabled={speechEnabled}
-            />
-          )}
-
-          {/* Narrative content */}
-          {loadingSession ? (
-            <div className="flex flex-1 items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-gold/30" />
-            </div>
-          ) : (
-            <NarrativePanel
-              messages={messages}
-              streaming={streaming}
-              speechEnabled={speechEnabled}
-              onSpeak={(text) => { stopSpeech(); speakPlain(cleanForSpeech(text)) }}
-            />
-          )}
-
-          {/* Input area */}
-          <PlayerInput
-            input={input}
-            onInputChange={setInput}
-            onSend={() => handleSend()}
-            skillInput={skillInput}
-            onSkillInputChange={setSkillInput}
-            onSkillSend={handleSkillSend}
-            streaming={streaming}
-            sttLang={sttLang}
-            onSttTranscript={handleSttTranscript}
-            onSttInterim={handleSttInterim}
-            onMicListeningChange={setMicListening}
-            micListening={micListening}
-          />
-        </div>
-      </div>
-
-      {/* ─── Overlays ─── */}
-      <CombatStartOverlay
-        visible={showCombatOverlay}
-        onComplete={() => setShowCombatOverlay(false)}
+    <div className="flex h-[var(--app-height,100dvh)] flex-col overflow-hidden">
+      <SceneHeader
+        campaign={campaign}
+        moment={moment}
+        canEnd={!!play.session && messages.length > 0 && !streaming}
+        ending={play.ending}
+        onEnd={() => void endSession(true)}
+        onOpenHealth={() => openPanel({ area: 'character', tab: 'status' })}
+        onOpenAudio={() => openPanel({ area: 'settings', tab: 'audio' })}
+        speech={{
+          enabled: speechEnabled, speaking, paused, pause, resume, stop,
+          toggle: () => useSpeechStore.getState().setEnabled(!speechEnabled),
+        }}
       />
 
-      {pendingLoot && pendingLoot.items && (
-        <LootReveal
-          items={pendingLoot.items}
-          currency={pendingLoot.currency}
-          narrative={pendingLoot.narrative}
-          onClose={() => setPendingLoot(null)}
-          onPlaySfx={() => playSfx('loot_pickup')}
-        />
-      )}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <AreaNav active={panel?.area ?? null} onSelect={toggleArea} />
 
-      <HowToGuide open={showHowTo} onClose={() => setShowHowTo(false)} />
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          {chapter && campaign ? (
+            <ChapterReader
+              key={chapter.id}
+              campaign={campaign}
+              session={chapter}
+              number={chapters.length - chapterIndex}
+              onClose={closeChapter}
+              onPrevious={chapters[chapterIndex + 1] ? () => openChapter(chapters[chapterIndex + 1].id) : undefined}
+              onNext={chapterIndex > 0 ? () => openChapter(chapters[chapterIndex - 1].id) : undefined}
+              onOpenNpc={openNpc}
+              onOpenLocation={openLocation}
+              onOpenChapter={openChapter}
+              onAddGoal={(text) => { setGoalDraft(text); openPanel({ area: 'diary', tab: 'goals' }) }}
+              onSpeak={speechEnabled ? speakNow : undefined}
+            />
+          ) : (
+            <>
+              {campaign && (
+                <SceneImage
+                  campaignId={campaignId}
+                  src={moment?.place?.imageUrl ?? null}
+                  size={messages.length < 2 ? 'large' : messages.length < 6 ? 'small' : 'none'}
+                  beside={!panel}
+                />
+              )}
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                {play.loading ? (
+                  <div className="flex flex-1 items-center justify-center" role="status" aria-label={tr('Laddar', 'Loading')}>
+                    <Loader2 className="h-6 w-6 animate-spin text-gold/60" aria-hidden="true" />
+                  </div>
+                ) : play.loadFailed || !campaign || !moment ? (
+                  <div className="flex-1 space-y-4 px-5 py-10 md:px-10" role="alert">
+                    <p className="font-body text-xl text-parchment">{tr('Kampanjen kunde inte hämtas.', 'The campaign could not be loaded.')}</p>
+                    <p className="text-stone">{tr('Inget har ändrats. Kontrollera anslutningen och försök igen.', 'Nothing has changed. Check your connection and try again.')}</p>
+                    <Button onClick={() => void play.open()}>{tr('Försök igen', 'Try again')}</Button>
+                  </div>
+                ) : messages.length > 0 ? (
+                  <NarrativePanel
+                    messages={messages}
+                    streaming={streaming}
+                    characterName={campaign.character_name}
+                    speechEnabled={speechEnabled}
+                    onSpeak={speakNow}
+                    waitingForLateReply={play.waitingForLateReply}
+                    unanswered={play.unanswered}
+                    onRetry={() => void play.retry()}
+                  />
+                ) : (
+                  <SceneIntro campaign={campaign} moment={moment} disabled={streaming} onBegin={begin} onReadDiary={openChapter} />
+                )}
+
+                {combatNotice && <CombatStartNotice onDone={() => setCombatNotice(false)} onOpen={() => openPanel(firstTab('combat'))} />}
+
+                {loot && (
+                  <LootReveal items={loot.lootFound ?? []} currency={loot.currencyFound} onClose={closeLoot} onPlaySfx={lootSound} />
+                )}
+
+                {play.error && (
+                  <div role="alert" className="flex items-start gap-3 border-t border-blood-light/40 bg-blood/40 px-4 py-2 text-sm text-parchment md:px-10">
+                    <span className="flex-1">{play.error}</span>
+                    <button onClick={play.dismissError} className="rounded p-0.5 focus-ring" aria-label={tr('Stäng meddelandet', 'Dismiss message')}>
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {campaign && moment && (
+                  <PlayerInput
+                    input={input}
+                    onInputChange={setInput}
+                    onSend={() => void say()}
+                    rollInput={rollInput}
+                    onRollInputChange={setRollInput}
+                    onRollSend={() => void sendRoll()}
+                    pendingRoll={pendingRoll}
+                    suggestions={play.suggestions}
+                    streaming={streaming || play.ending}
+                    sttLang={sttLang}
+                    onSttTranscript={(text) => setInput((now) => (now.trim() ? `${now.trimEnd()} ${text}` : text))}
+                  />
+                )}
+              </div>
+            </>
+          )}
+        </main>
+
+        {panel && campaign && (
+          <AreaPanel panel={panel} onChange={(next) => { setFocusNpcId(null); setGoalDraft(null); setPanel(next) }} onClose={closePanel}>
+            {panel.tab === 'sheet' && <CharacterPanel campaignId={campaignId} />}
+            {panel.tab === 'inventory' && <InventoryTab campaignId={campaignId} />}
+            {panel.tab === 'companions' && <SidekickTab campaignId={campaignId} partyLevel={campaign.character_level} />}
+            {panel.tab === 'status' && <GameStatePanel campaign={campaign} />}
+
+            {panel.tab === 'chapters' && <ChapterList sessions={play.sessions} currentId={chapterId} onRead={openChapter} />}
+            {panel.tab === 'quests' && <QuestTab campaignId={campaignId} />}
+            {panel.tab === 'goals' && <GoalsTab key={goalDraft} campaignId={campaignId} draft={goalDraft} />}
+            {panel.tab === 'notes' && <NotesTab campaignId={campaignId} compact />}
+
+            {panel.tab === 'locations' && <LocationList campaignId={campaignId} sessionId={play.session?.id ?? null} newSince={play.sessions[0]?.started_at ?? null} />}
+            {panel.tab === 'npcs' && <NpcTab key={focusNpcId} campaignId={campaignId} focusId={focusNpcId} onOpenChapter={openChapter} />}
+            {panel.tab === 'factions' && <ReputationPanel campaignId={campaignId} />}
+
+            {panel.tab === 'tracker' && <CombatTracker />}
+
+            {panel.tab === 'game' && (
+              <GameSettings
+                campaign={campaign}
+                canChooseModel={canChooseModel}
+                onProviderChange={(provider) => void play.setProvider(provider)}
+                canEnd={!!play.session && messages.length > 0 && !streaming && !play.ending}
+                onNewSession={() => void endSession(false)}
+              />
+            )}
+            {panel.tab === 'audio' && <AudioMixer />}
+            {panel.tab === 'memory' && <MemoryTab campaignId={campaignId} />}
+            {panel.tab === 'library' && <PdfLibrary campaignId={campaignId} userId={userId} />}
+          </AreaPanel>
+        )}
+      </div>
     </div>
   )
 }

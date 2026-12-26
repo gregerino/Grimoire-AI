@@ -1,64 +1,31 @@
+import { useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Swords, ArrowUp, Skull } from 'lucide-react'
+import { useTr } from '@/lib/i18n'
 
-interface CombatStartOverlayProps {
-  visible: boolean
-  onComplete: () => void
+interface CombatStartNoticeProps {
+  onDone: () => void
+  onOpen: () => void
 }
 
-export function CombatStartOverlay({ visible, onComplete }: CombatStartOverlayProps) {
+/** Announces a fight without covering the story or taking focus. */
+export function CombatStartNotice({ onDone, onOpen }: CombatStartNoticeProps) {
+  const tr = useTr()
+  useEffect(() => {
+    const timer = setTimeout(onDone, 8000)
+    return () => clearTimeout(timer)
+    // One timer per notice, whatever the parent re-renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.3 }}
-          onAnimationComplete={(def) => {
-            if (def === 'exit') return
-            setTimeout(onComplete, 1500)
-          }}
-        >
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-          <motion.div
-            className="relative z-10 flex flex-col items-center gap-4"
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 200, damping: 15 }}
-          >
-            <motion.div
-              className="rounded-full border-2 border-blood-light bg-blood/30 p-6"
-              animate={{
-                boxShadow: [
-                  '0 0 20px rgba(139, 26, 26, 0.3)',
-                  '0 0 60px rgba(139, 26, 26, 0.6)',
-                  '0 0 20px rgba(139, 26, 26, 0.3)',
-                ],
-              }}
-              transition={{ duration: 1.5, repeat: Infinity }}
-            >
-              <Swords className="h-12 w-12 text-blood-light" />
-            </motion.div>
-            <motion.h2
-              className="font-display text-4xl font-bold tracking-wider text-blood-light uppercase"
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.3 }}
-            >
-              Roll Initiative
-            </motion.h2>
-            <motion.div
-              className="h-0.5 w-48 bg-gradient-to-r from-transparent via-blood-light to-transparent"
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ delay: 0.5, duration: 0.6 }}
-            />
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div role="status" className="flex items-center gap-3 border-t border-blood-light/40 bg-blood px-4 py-2 text-sm text-parchment md:px-10">
+      <Swords className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+      <span className="flex-1">{tr('Striden börjar. Slå initiativ.', 'The fight begins. Roll initiative.')}</span>
+      <button onClick={() => { onOpen(); onDone() }} className="rounded underline underline-offset-4 focus-ring">
+        {tr('Visa striden', 'Show the fight')}
+      </button>
+    </div>
   )
 }
 
@@ -107,9 +74,9 @@ export function LevelUpOverlay({ visible, newLevel, onComplete }: LevelUpOverlay
               className="rounded-full border-2 border-gold bg-gold/20 p-6"
               animate={{
                 boxShadow: [
-                  '0 0 20px rgba(201, 168, 76, 0.3)',
-                  '0 0 80px rgba(201, 168, 76, 0.6)',
-                  '0 0 20px rgba(201, 168, 76, 0.3)',
+                  '0 0 20px rgba(197, 161, 107, 0.3)',
+                  '0 0 80px rgba(197, 161, 107, 0.6)',
+                  '0 0 20px rgba(197, 161, 107, 0.3)',
                 ],
               }}
               transition={{ duration: 2, repeat: Infinity }}
@@ -205,14 +172,14 @@ export function DeathSaveOverlay({ visible, roll, successes, failures, onComplet
               animate={{
                 boxShadow: isSuccess
                   ? [
-                      '0 0 20px rgba(201, 168, 76, 0.2)',
-                      '0 0 60px rgba(201, 168, 76, 0.5)',
-                      '0 0 20px rgba(201, 168, 76, 0.2)',
+                      '0 0 20px rgba(197, 161, 107, 0.2)',
+                      '0 0 60px rgba(197, 161, 107, 0.5)',
+                      '0 0 20px rgba(197, 161, 107, 0.2)',
                     ]
                   : [
-                      '0 0 20px rgba(139, 26, 26, 0.2)',
-                      '0 0 60px rgba(139, 26, 26, 0.5)',
-                      '0 0 20px rgba(139, 26, 26, 0.2)',
+                      '0 0 20px rgba(116, 59, 56, 0.2)',
+                      '0 0 60px rgba(116, 59, 56, 0.5)',
+                      '0 0 20px rgba(116, 59, 56, 0.2)',
                     ],
               }}
               transition={{ duration: 1.5, repeat: Infinity }}
@@ -286,7 +253,7 @@ export function DeathSaveOverlay({ visible, roll, successes, failures, onComplet
               transition={{ delay: 1 }}
             >
               <div className="flex flex-col items-center gap-2">
-                <span className="text-[10px] font-medium uppercase tracking-wider text-gray-500">Saves</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-gray-500">Saves</span>
                 <div className="flex gap-2">
                   {Array.from({ length: 3 }, (_, i) => (
                     <motion.div
@@ -308,7 +275,7 @@ export function DeathSaveOverlay({ visible, roll, successes, failures, onComplet
                 </div>
               </div>
               <div className="flex flex-col items-center gap-2">
-                <span className="text-[10px] font-medium uppercase tracking-wider text-gray-500">Fails</span>
+                <span className="text-xs font-medium uppercase tracking-wider text-gray-500">Fails</span>
                 <div className="flex gap-2">
                   {Array.from({ length: 3 }, (_, i) => (
                     <motion.div

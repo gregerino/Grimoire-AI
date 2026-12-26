@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Sentry } from '@/lib/sentry'
 import { useAuth } from '@/hooks/useAuth'
+import { useLanguageStore, useTr } from '@/lib/i18n'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { LoginPage } from '@/pages/LoginPage'
@@ -16,24 +17,26 @@ const PrivacyPage = lazy(() => import('@/pages/PrivacyPage').then(m => ({ defaul
 const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })))
 
 function PageLoader() {
+  const tr = useTr()
   return (
-    <div className="flex h-64 items-center justify-center" role="status" aria-label="Laddar sida">
+    <div className="flex h-64 items-center justify-center" role="status" aria-label={tr('Laddar', 'Loading')}>
       <div className="h-8 w-8 animate-spin rounded-full border-2 border-gold border-t-transparent" />
     </div>
   )
 }
 
 function ErrorFallback() {
+  const tr = useTr()
   return (
     <div className="flex items-center justify-center min-h-screen bg-midnight text-parchment">
       <div className="text-center space-y-4 max-w-md px-6">
-        <h1 className="text-2xl font-display font-bold text-blood-light">Something went wrong</h1>
-        <p className="text-stone font-body">An unexpected error occurred. The error has been reported.</p>
+        <h1 className="text-2xl font-display font-bold text-blood-light">{tr('Något gick fel', 'Something went wrong')}</h1>
+        <p className="text-stone font-body">{tr('Ladda om sidan för att fortsätta. Berättelsen är sparad.', 'Reload the page to continue. The story is saved.')}</p>
         <button
           onClick={() => window.location.reload()}
           className="px-4 py-2 bg-gold text-dark-navy font-ui font-semibold rounded-lg hover:bg-gold-light transition-colors active:scale-[0.97]"
         >
-          Reload
+          {tr('Ladda om', 'Reload')}
         </button>
       </div>
     </div>
@@ -42,6 +45,8 @@ function ErrorFallback() {
 
 export default function App() {
   useAuth()
+  const language = useLanguageStore((s) => s.language)
+  useEffect(() => { document.documentElement.lang = language }, [language])
 
   return (
     <Sentry.ErrorBoundary fallback={<ErrorFallback />}>

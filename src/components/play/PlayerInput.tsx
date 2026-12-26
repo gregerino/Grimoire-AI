@@ -1,131 +1,150 @@
-import { useRef, useEffect } from 'react'
-import { Send, Loader2, Dices } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { Dices, Loader2, Send } from 'lucide-react'
 import { MicButton } from '@/components/chat/MicButton'
+import { Button } from '@/components/ui/Button'
+import { useTr } from '@/lib/i18n'
 import type { SttLanguage } from '@/hooks/useSpeechRecognition'
 
 interface Props {
   input: string
-  onInputChange: (val: string) => void
+  onInputChange: (value: string) => void
   onSend: () => void
-  skillInput: string
-  onSkillInputChange: (val: string) => void
-  onSkillSend: () => void
+  rollInput: string
+  onRollInputChange: (value: string) => void
+  onRollSend: () => void
+  /** The check the DM is waiting for, if any. */
+  pendingRoll: string | null
+  suggestions: string[]
   streaming: boolean
   sttLang: SttLanguage
   onSttTranscript: (text: string) => void
-  onSttInterim: (text: string) => void
-  onMicListeningChange: (listening: boolean) => void
-  micListening: boolean
 }
 
+const noop = () => {}
+
 export function PlayerInput({
-  input,
-  onInputChange,
-  onSend,
-  skillInput,
-  onSkillInputChange,
-  onSkillSend,
-  streaming,
-  sttLang,
-  onSttTranscript,
-  onSttInterim,
-  onMicListeningChange,
-  micListening,
+  input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, pendingRoll, suggestions, streaming, sttLang, onSttTranscript,
 }: Props) {
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const tr = useTr()
+  const field = useRef<HTMLTextAreaElement>(null)
+  const [rollOpen, setRollOpen] = useState(false)
+  const [listening, setListening] = useState(false)
+  /** A suggestion waiting for an answer because there is already a draft. */
+  const [conflict, setConflict] = useState<string | null>(null)
+  const showRoll = rollOpen || !!pendingRoll || !!rollInput
 
+  // Size follows the text however it got there: typing, voice or a suggestion.
   useEffect(() => {
-    if (!streaming) inputRef.current?.focus()
-  }, [streaming])
-
-  const autoResize = () => {
-    const el = inputRef.current
+    const el = field.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+    el.style.height = `${Math.min(el.scrollHeight + 2, 180)}px`
+  }, [input])
+
+  // Give the field back after a reply, unless the player moved on to something
+  // else. Skipped on touch screens, where it would open the keyboard.
+  const wasStreaming = useRef(streaming)
+  useEffect(() => {
+    const finished = wasStreaming.current && !streaming
+    wasStreaming.current = streaming
+    const idle = !document.activeElement || document.activeElement === document.body
+    if (finished && idle && window.matchMedia('(pointer: fine)').matches) field.current?.focus()
+  }, [streaming])
+
+  const sendOnEnter = (send: () => void) => (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    send()
   }
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      onSend()
-    }
-  }
-
-  const handleSkillKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      onSkillSend()
-    }
+  const use = (text: string) => {
+    onInputChange(text)
+    setConflict(null)
+    field.current?.focus()
   }
 
   return (
-    <motion.div
-      className="border-t border-navy/50 bg-gradient-to-t from-midnight via-midnight/95 to-transparent px-6 pb-5 pt-4"
-      initial={{ y: 20, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.4, delay: 0.2 }}
-    >
-      <div className="mx-auto max-w-2xl space-y-2">
-        {/* Skill check row */}
-        <div className="flex items-center gap-2">
-          <Dices className="h-3.5 w-3.5 shrink-0 text-mystic/60" aria-hidden="true" />
-          <input
-            value={skillInput}
-            onChange={(e) => onSkillInputChange(e.target.value)}
-            onKeyDown={handleSkillKeyDown}
-            placeholder="Skill check or roll result (1–30)"
-            aria-label="Skill check or roll result"
-            className="flex-1 rounded-lg border border-navy/40 bg-transparent px-3 py-1.5 font-ui text-xs text-parchment/80 placeholder-mist/50 outline-none transition-colors focus:border-mystic/40 focus-ring"
+    <div className="shrink-0 border-t border-navy/70 bg-midnight/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-10">
+      <div className="max-w-[44rem] space-y-2.5">
+        {conflict ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-parchment" role="alertdialog" aria-label={tr('Du har redan ett utkast', 'You already have a draft')}>
+            <span>{tr(`Byta ut ditt utkast mot ”${conflict}”?`, `Replace your draft with “${conflict}”?`)}</span>
+            <Button size="sm" variant="outline" onClick={() => use(conflict)}>{tr('Byt ut', 'Replace')}</Button>
+            <Button size="sm" variant="ghost" autoFocus onClick={() => { setConflict(null); field.current?.focus() }}>{tr('Behåll mitt', 'Keep mine')}</Button>
+          </div>
+        ) : suggestions.length > 0 && !streaming && (
+          <ul className="flex flex-wrap gap-2" aria-label={tr('Förslag att utgå från', 'Ideas to start from')}>
+            {suggestions.map((text) => (
+              <li key={text}>
+                <button
+                  onClick={() => (input.trim() && input.trim() !== text ? setConflict(text) : use(text))}
+                  className="rounded-md border border-gold/35 px-3 py-1.5 text-left text-sm text-parchment transition-colors hover:border-gold hover:bg-gold/10 focus-ring"
+                >
+                  {text}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {showRoll && (
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="roll" className="text-sm text-parchment">
+              {pendingRoll
+                ? tr(`Slå: ${pendingRoll}`, `Roll: ${pendingRoll}`)
+                : tr('Slag eller färdighet', 'Roll or skill')}
+            </label>
+            <input
+              id="roll"
+              value={rollInput}
+              onChange={(e) => onRollInputChange(e.target.value)}
+              onKeyDown={sendOnEnter(onRollSend)}
+              placeholder={tr('Resultat 1–30', 'Result 1–30')}
+              className="min-w-0 flex-1 basis-28 rounded-md border border-navy bg-dark-navy px-3 py-1.5 text-base text-parchment placeholder-mist focus-ring"
+            />
+            <Button size="sm" variant="ghost" onClick={() => onRollInputChange(String(Math.floor(Math.random() * 20) + 1))}>
+              {tr('Slå T20', 'Roll d20')}
+            </Button>
+            <Button size="sm" variant="outline" onClick={onRollSend} disabled={!rollInput.trim() || streaming}>
+              {tr('Skicka slaget', 'Send roll')}
+            </Button>
+          </div>
+        )}
+
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={field}
+            value={input}
+            onChange={(e) => onInputChange(e.target.value)}
+            onKeyDown={sendOnEnter(onSend)}
+            placeholder={tr('Vad gör du?', 'What do you do?')}
+            aria-label={tr('Vad gör du?', 'What do you do?')}
+            rows={1}
+            className={`min-w-0 flex-1 resize-none rounded-lg border bg-dark-navy px-4 py-2.5 font-body text-lg leading-snug text-parchment placeholder-mist transition-colors focus-ring ${
+              listening ? 'border-blood-light' : 'border-navy hover:border-dusk'
+            }`}
           />
           <button
-            onClick={onSkillSend}
-            disabled={!skillInput.trim() || streaming}
-            aria-label="Skicka tärningsslag"
-            className="flex h-7 w-7 items-center justify-center rounded-lg bg-mystic/20 text-mystic-light transition-colors hover:bg-mystic/30 disabled:opacity-20 focus-ring"
+            onClick={() => setRollOpen((v) => !v)}
+            aria-label={tr('Tärningsslag', 'Dice roll')}
+            aria-expanded={showRoll}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition-colors focus-ring ${
+              showRoll ? 'border-gold/60 text-gold' : 'border-navy bg-dark-navy text-stone hover:text-gold'
+            }`}
           >
-            {streaming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <Dices className="h-3 w-3" aria-hidden="true" />}
+            <Dices className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
           </button>
-        </div>
-
-        {/* Main input */}
-        <div className="flex items-end gap-3">
-          <div className="relative flex-1">
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={(e) => { onInputChange(e.target.value); autoResize() }}
-              onKeyDown={handleKeyDown}
-              placeholder="What do you do?"
-              aria-label="Beskriv din handling"
-              rows={3}
-              className={`w-full resize-none rounded-2xl border bg-dark-navy/60 px-5 py-3.5 font-body text-base text-parchment placeholder-mist/40 outline-none transition-all focus-ring max-h-[200px] ${
-                micListening
-                  ? 'border-blood/40 shadow-glow-blood'
-                  : 'border-navy/40 focus:border-gold/30 focus:shadow-glow-gold'
-              }`}
-            />
-          </div>
-          <MicButton
-            lang={sttLang}
-            disabled={streaming}
-            onTranscript={onSttTranscript}
-            onInterim={onSttInterim}
-            onListeningChange={onMicListeningChange}
-          />
+          <MicButton lang={sttLang} disabled={streaming} onTranscript={onSttTranscript} onInterim={noop} onListeningChange={setListening} />
           <button
             onClick={onSend}
             disabled={!input.trim() || streaming}
-            aria-label="Skicka meddelande"
-            className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gold text-dark-navy transition-all hover:bg-gold-light hover:shadow-glow-gold disabled:opacity-20 disabled:shadow-none focus-ring"
+            aria-label={tr('Skicka', 'Send')}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-gold text-dark-navy transition-colors hover:bg-gold-light disabled:bg-navy disabled:text-mist focus-ring"
           >
-            {streaming ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4" aria-hidden="true" />}
+            {streaming ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Send className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />}
           </button>
         </div>
       </div>
-    </motion.div>
+    </div>
   )
 }
-
-export { type Props as PlayerInputProps }

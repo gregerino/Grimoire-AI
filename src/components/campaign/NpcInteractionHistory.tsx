@@ -1,77 +1,42 @@
-import { MessageSquare, Swords, ShoppingBag, ScrollText, HelpCircle } from 'lucide-react'
-import { useRealtimeTable } from '@/hooks/useRealtimeTable'
+import { useDateFormat, useTr } from '@/lib/i18n'
 import type { NpcInteractionLog } from '@/types/database'
 
 interface Props {
-  npcId: string
-  campaignId: string
+  /** Newest first. */
+  memories: NpcInteractionLog[]
+  onOpenChapter?: (sessionId: string) => void
 }
 
-const TYPE_ICONS = {
-  conversation: MessageSquare,
-  combat: Swords,
-  trade: ShoppingBag,
-  quest: ScrollText,
-  other: HelpCircle,
-}
-
-const SENTIMENT_COLORS = {
-  positive: 'text-green-400',
-  negative: 'text-red-400',
-  neutral: 'text-stone-400',
-}
-
-export function NpcInteractionHistory({ npcId, campaignId }: Props) {
-  const { rows: allInteractions, loading } = useRealtimeTable<NpcInteractionLog>({
-    table: 'npc_interaction_logs',
-    campaignId,
-    orderBy: 'created_at',
-    ascending: false,
-  })
-
-  const interactions = allInteractions.filter((i) => i.npc_id === npcId)
-
-  if (loading) {
-    return <div className="text-stone-500 text-xs py-2">Loading history...</div>
+/** What has happened between the player and one person. */
+export function NpcInteractionHistory({ memories, onOpenChapter }: Props) {
+  const tr = useTr()
+  const dates = useDateFormat()
+  const mood = {
+    positive: tr('Det gick bra', 'It went well'),
+    negative: tr('Det gick illa', 'It went badly'),
+    neutral: null,
   }
 
-  if (interactions.length === 0) {
-    return (
-      <div className="text-stone-500 text-xs py-2 text-center">
-        No recorded interactions yet.
-      </div>
-    )
-  }
+  if (memories.length === 0) return <p className="text-base text-stone">{tr('Ni har inget gemensamt minne än.', 'You share no memories yet.')}</p>
 
   return (
-    <div className="space-y-2 max-h-48 overflow-y-auto">
-      {interactions.map((interaction) => {
-        const Icon = TYPE_ICONS[interaction.interaction_type] || HelpCircle
-        const sentimentColor = interaction.sentiment
-          ? SENTIMENT_COLORS[interaction.sentiment]
-          : 'text-stone-500'
-
-        return (
-          <div
-            key={interaction.id}
-            className="flex gap-2 p-2 bg-stone-800/30 rounded border border-stone-700/30"
-          >
-            <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${sentimentColor}`} />
-            <div className="min-w-0">
-              <p className="text-xs text-stone-300 leading-relaxed">{interaction.summary}</p>
-              <p className="text-[10px] text-stone-600 mt-1">
-                {new Date(interaction.created_at).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                })}
-                {interaction.interaction_type !== 'conversation' && (
-                  <span className="ml-2 capitalize">{interaction.interaction_type}</span>
-                )}
-              </p>
-            </div>
-          </div>
-        )
-      })}
-    </div>
+    <ul className="divide-y divide-gold/15">
+      {memories.map((memory) => (
+        <li key={memory.id} className="py-2.5">
+          <p className="font-body text-lg leading-snug text-parchment">{memory.summary}</p>
+          <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-stone">
+            <span>{dates.short(memory.created_at)}</span>
+            {memory.sentiment && mood[memory.sentiment] && (
+              <span className={memory.sentiment === 'positive' ? 'text-forest-light' : 'text-blood-light'}>{mood[memory.sentiment]}</span>
+            )}
+            {memory.session_id && onOpenChapter && (
+              <button onClick={() => onOpenChapter(memory.session_id!)} className="rounded-sm text-gold underline underline-offset-4 focus-ring">
+                {tr('Läs kapitlet', 'Read the chapter')}
+              </button>
+            )}
+          </p>
+        </li>
+      ))}
+    </ul>
   )
 }

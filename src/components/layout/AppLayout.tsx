@@ -1,71 +1,47 @@
-import { Outlet, Link } from 'react-router-dom'
-import { LogOut, BookOpen, Shield } from 'lucide-react'
-import { BackgroundPicker } from '@/components/settings/BackgroundPicker'
-import { useAuthStore } from '@/stores/authStore'
-import { useBackgroundStore } from '@/stores/backgroundStore'
-import { Avatar } from '@/components/ui/Avatar'
+import { Link, Outlet, useMatch } from 'react-router-dom'
+import { BookOpen, LogOut, Shield } from 'lucide-react'
 import logo from '@/assets/logo.png'
+import { Avatar } from '@/components/ui/Avatar'
+import { LanguageSelect } from '@/components/ui/LanguageSelect'
+import { useTr } from '@/lib/i18n'
+import { useAuthStore } from '@/stores/authStore'
+
+const iconLink = 'flex items-center gap-1.5 rounded-md p-2 text-sm text-stone transition-colors hover:text-parchment focus-ring'
 
 export function AppLayout() {
+  const tr = useTr()
   const { user, signOut } = useAuthStore()
-  const bgSrc = useBackgroundStore((s) => s.backgroundSrc)
+  // The play view has its own header and fills the screen.
+  const playing = useMatch('/campaign/:id/play')
+  if (playing) return <div className="bg-midnight"><Outlet /></div>
 
+  const name = user?.user_metadata?.full_name || user?.email || ''
   return (
-    <div className="relative flex min-h-screen flex-col bg-midnight">
-      {bgSrc && (
-        <div
-          className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-[0.07]"
-          style={{ backgroundImage: `url('${bgSrc}')` }}
-          aria-hidden="true"
-        />
-      )}
-      <header className="relative z-10 border-b border-navy bg-dark-navy/80 backdrop-blur-sm">
-        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4" aria-label="Huvudnavigering">
-          <Link to="/dashboard" className="flex items-center gap-2 text-gold hover:text-gold-light transition-colors">
-            <img src={logo} alt="Grimoire" className="h-8 w-8" />
-            <span className="text-lg font-display font-bold tracking-wide">Grimoire</span>
+    <div className="flex min-h-screen flex-col bg-midnight">
+      <header className="border-b border-navy/70">
+        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-5" aria-label={tr('Huvudmeny', 'Main menu')}>
+          <Link to="/dashboard" className="flex items-center gap-2 rounded-md text-gold hover:text-gold-light focus-ring">
+            <img src={logo} alt="" className="h-8 w-8" />
+            <span className="font-wordmark text-lg font-bold tracking-wide">Grimoire</span>
           </Link>
-
-          <div className="flex items-center gap-3">
-            <Link
-              to="/rulebooks"
-              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-stone font-ui hover:bg-navy hover:text-gold transition-colors focus-ring"
-            >
-              <BookOpen className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Rulebooks</span>
+          <div className="flex min-w-0 items-center gap-1">
+            <Link to="/rulebooks" className={iconLink} aria-label={tr('Regelböcker', 'Rulebooks')}>
+              <BookOpen className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+              <span className="hidden md:inline">{tr('Regelböcker', 'Rulebooks')}</span>
             </Link>
-            <Avatar
-              src={user?.user_metadata?.avatar_url}
-              fallback={user?.user_metadata?.full_name || user?.email || ''}
-              size="sm"
-              ring
-            />
-            <span className="text-sm text-stone font-ui">
-              {user?.user_metadata?.full_name || user?.email}
-            </span>
-            <BackgroundPicker />
-            <Link
-              to="/privacy"
-              className="rounded-md p-1.5 text-mist hover:bg-navy hover:text-parchment transition-colors focus-ring"
-              aria-label="Integritet och cookies"
-              title="Privacy & cookies"
-            >
-              <Shield className="h-4 w-4" aria-hidden="true" />
+            <Link to="/privacy" className={iconLink} aria-label={tr('Integritet och cookies', 'Privacy and cookies')}>
+              <Shield className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
             </Link>
-            <button
-              onClick={signOut}
-              className="rounded-md p-1.5 text-mist hover:bg-navy hover:text-parchment transition-colors focus-ring"
-              aria-label="Logga ut"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
+            <LanguageSelect className="mx-1" />
+            <span className="hidden sm:block"><Avatar src={user?.user_metadata?.avatar_url} fallback={name} size="sm" /></span>
+            <span className="hidden max-w-[12rem] truncate text-sm text-stone lg:inline">{name}</span>
+            <button onClick={signOut} className={iconLink} aria-label={tr('Logga ut', 'Sign out')}>
+              <LogOut className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
             </button>
           </div>
         </nav>
       </header>
-
-      <main className="relative z-10 flex-1">
-        <Outlet />
-      </main>
+      <main className="flex-1"><Outlet /></main>
     </div>
   )
 }

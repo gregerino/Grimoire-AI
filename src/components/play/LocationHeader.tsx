@@ -72,7 +72,7 @@ export function LocationHeader({ locationName, timeOfDay = 'morning', timeIcon, 
               {locationName}
             </h2>
           )}
-          <div className="mt-1 flex items-center gap-3 text-sm text-parchment/60">
+          <div className="mt-1 flex items-center gap-3 text-sm text-parchment">
             {timeIcon && <span>{timeIcon}</span>}
             {day != null && <span className="font-ui text-xs">Day {day}</span>}
           </div>
