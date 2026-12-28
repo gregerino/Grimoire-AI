@@ -387,7 +387,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     )
   }
 
-  const part = (tab: string) => ui && playProps && <Suspense fallback={null}><ui.Panel {...playProps} tab={tab} focus={panel?.focus} /></Suspense>
+  const part = (tab: string) => ui && playProps && <Suspense fallback={null}><ui.Panel {...playProps} campaignId={campaignId} tab={tab} focus={panel?.focus} /></Suspense>
   const latestReply = messages.findLast((m) => m.role === 'assistant')?.id ?? null
 
   return (
@@ -527,7 +527,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
 
         {panel && campaign && (
           <AreaPanel areas={areas} panel={panel} onChange={(next) => { setFocusNpcId(null); setGoalDraft(null); showPanel(next) }} onClose={closePanel}>
-            {(panel.tab === 'sheet' || panel.tab === 'survivor') && <CharacterImage key={campaignId} campaignId={campaignId} name={campaign.character_name} />}
+            {panel.tab === 'sheet' && <CharacterImage key={campaignId} campaignId={campaignId} name={campaign.character_name} />}
             {!(panel.tab in SHARED_TABS) && part(panel.tab)}
             {panel.tab === 'sheet' && <CharacterPanel campaignId={campaignId} />}
             {panel.tab === 'inventory' && <InventoryTab campaignId={campaignId} />}

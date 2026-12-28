@@ -50,6 +50,32 @@ for (const [game, id, name, tab] of [['D&D', DND, 'Mira Solberg', 'Karaktär'], 
   })
 }
 
+/** Side by side: the name starts right of the picture and within its height. */
+async function besideName(page: Page) {
+  const picture = (await page.getByRole('img', { name: 'Bild på Vera' }).boundingBox())!
+  const name = (await page.getByRole('heading', { name: 'Vera', exact: true }).boundingBox())!
+  expect(name.x).toBeGreaterThan(picture.x + picture.width)
+  expect(name.y).toBeGreaterThanOrEqual(picture.y - 8)
+  expect(name.y + name.height).toBeLessThan(picture.y + picture.height)
+}
+
+test('the survivor picture stands beside the name, also when opened from the health', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await reset(bothGames())
+  await page.goto(`/campaign/${LS}`)
+  await page.getByRole('tab', { name: 'Överlevare' }).click()
+  await choose(page, await picture(page, '#a03020'))
+  await expect(page.getByRole('img', { name: 'Bild på Vera' })).toBeVisible()
+  await besideName(page)
+  await expect(page.getByRole('button', { name: 'Byt bild' })).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: 'test-results/shots/survivor-image-390.png' })
+  await page.goto(lsPlay)
+  await page.getByRole('button', { name: 'Öppna överlevarens läge' }).click()
+  await expect(page.getByRole('img', { name: 'Bild på Vera' })).toBeInViewport()
+  await besideName(page)
+  await page.screenshot({ path: 'test-results/shots/survivor-image-play-390.png' })
+})
+
 test('the picture is also in the play view, in both games', async ({ page }) => {
   await reset(bothGames())
   await page.goto(lsPlay)

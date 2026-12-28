@@ -25,7 +25,7 @@ export interface PlayUi {
   Status: ComponentType<{ game: GameView; onOpen: (part: 'health' | 'gear') => void }>
   Tray: ComponentType<PlayProps>
   /** `focus` is a part of the tab to bring into view. */
-  Panel: ComponentType<PlayProps & { tab: string; focus?: string | null }>
+  Panel: ComponentType<PlayProps & { campaignId: string; tab: string; focus?: string | null }>
   /** Lets the player ask for a check of their own choice. */
   CheckRequest: ComponentType<CheckRequestProps>
   canRequestCheck: (game: GameView) => boolean

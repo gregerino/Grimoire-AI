@@ -81,7 +81,7 @@ export function CampaignPage() {
   const activeTab = shownTabs.some((t) => t.id === savedTab) ? savedTab : 'overview'
   const openTab = (tab: Tab, row: string | null = null) => { setFocus(row); setGoalDraft(null); setSavedTab(tab) }
   const gamePanel = (tab: string) => play && (rules.game
-    ? <Suspense fallback={<SkeletonList rows={3} />}><play.Panel tab={tab} focus={focus} game={rules.game} busy={rules.busy} act={(a) => void rules.act(a)} roll={(r) => void rules.roll(r)} leave={() => void rules.leave()} tell={() => navigate(`/campaign/${id}/play`)} /></Suspense>
+    ? <Suspense fallback={<SkeletonList rows={3} />}><play.Panel campaignId={id ?? ''} tab={tab} focus={focus} game={rules.game} busy={rules.busy} act={(a) => void rules.act(a)} roll={(r) => void rules.roll(r)} leave={() => void rules.leave()} tell={() => navigate(`/campaign/${id}/play`)} /></Suspense>
     : <SkeletonList rows={3} />)
 
   const fetchSessions = useCallback(async () => {
@@ -208,7 +208,7 @@ export function CampaignPage() {
           </div>
         )}
         {rules.notice && <p role="alert" className="mb-4 text-parchment">{tr(...rules.notice.text)}{rules.notice.page != null && ` ${tr('Se s.', 'See p.')} ${rules.notice.page}.`}</p>}
-        {activeTab === 'character' && <CharacterImage key={id} campaignId={id} name={campaign.character_name} />}
+        {activeTab === 'character' && isDnd && <CharacterImage key={id} campaignId={id} name={campaign.character_name} />}
         {activeTab === 'character' && (isDnd ? <CharacterPanel campaignId={id} /> : <>{gamePanel('survivor')}{gamePanel('profile')}</>)}
         {activeTab === 'journal' && <>{gamePanel('log')}{gamePanel('world')}{gamePanel('goals')}</>}
         {activeTab === 'npcs' && <NpcTab campaignId={id} focusId={focus} onOpenChapter={openChapter} />}

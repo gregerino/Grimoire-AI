@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CharacterImage } from '@/components/character/CharacterImage'
 import { Button } from '@/components/ui/Button'
 import { useJournal } from '@/hooks/useJournal'
 import { useTr } from '@/lib/i18n'
@@ -11,11 +12,11 @@ import { Fight } from './Tray'
 import { Icon, Page, Section } from './parts'
 import { survivorOf } from './text'
 
-export function Panel({ tab, focus, ...props }: PlayProps & { tab: string; focus?: string | null }) {
+export function Panel({ campaignId, tab, focus, ...props }: PlayProps & { campaignId: string; tab: string; focus?: string | null }) {
   const blocked = props.busy || props.game.pending?.kind === 'roll' || props.game.survivor.dead
   const p = { ...props, busy: blocked }
   switch (tab) {
-    case 'survivor': return <StateTab {...p} focus={focus} />
+    case 'survivor': return <StateTab {...p} campaignId={campaignId} focus={focus} />
     case 'profile': return <ProfileTab {...props} />
     case 'workshop': return <WorkshopTab {...p} />
     case 'perks': return <PerksTab {...p} />
@@ -31,33 +32,36 @@ export function Panel({ tab, focus, ...props }: PlayProps & { tab: string; focus
 const row = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-navy/60 py-2 last:border-b-0'
 
 /** Condition first, then what is carried. `focus` scrolls to one of them. */
-function StateTab({ focus, ...props }: PlayProps & { focus?: string | null }) {
+function StateTab({ campaignId, focus, ...props }: PlayProps & { campaignId: string; focus?: string | null }) {
   const tr = useTr()
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { if (focus) box.current?.querySelector(`[data-part="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: 'start' }) }, [focus])
   return (
     <div ref={box}>
-      <div data-part="health"><SurvivorTab {...props} /></div>
+      <div data-part="health"><SurvivorTab {...props} campaignId={campaignId} /></div>
       <div data-part="gear" className="scroll-mt-2 border-t border-navy pt-4"><GearTab {...props} /></div>
       <div data-part="supplies" className="scroll-mt-2 border-t border-navy pt-4"><Section title={tr('Material', 'Materials')} icon="parts"><Materials game={props.game} /></Section></div>
     </div>
   )
 }
 
-function SurvivorTab({ game, act, busy }: PlayProps) {
+function SurvivorTab({ campaignId, game, act, busy }: PlayProps & { campaignId: string }) {
   const tr = useTr()
   const s = survivorOf(game)
   const role = CLASSES.find((c) => c.id === s.classId)
   return (
     <div>
-      <Section title={s.journal.name ?? ''} icon="survivor">
-        <p className="text-stone">{role && tr(...role.label)}</p>
+      <section className="pb-4">
+        <CharacterImage key={campaignId} campaignId={campaignId} name={s.journal.name ?? null}>
+          <h3 className="flex items-center gap-2 font-display text-lg text-parchment"><Icon name="survivor" className="h-5 w-5 text-stone" />{s.journal.name}</h3>
+          <p className="text-stone">{role && tr(...role.label)}</p>
+        </CharacterImage>
         <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1">
           {([[tr('Hälsa', 'Health'), `${s.health}/${maxHealth(s)}`], [tr('Delar', 'Parts'), s.parts], [tr('Piller', 'Pills'), s.pills], [tr('Verktygsnivå', 'Tool level'), toolLevel(s)], [tr('Dag', 'Day'), s.day], [tr('Inspiration', 'Inspiration'), s.inspiration ? tr('Ja', 'Yes') : tr('Nej', 'No')]] as const).map(([k, v]) => (
             <div key={k} className="flex justify-between border-b border-navy/60 py-1"><dt className="text-stone">{k}</dt><dd className="tabular-nums text-parchment">{v}</dd></div>
           ))}
         </dl>
-      </Section>
+      </section>
       <Section title={tr('Skador och vård', 'Wounds and care')} icon="medical">
         {s.wounds.length === 0 && !s.infection && !s.trauma && <p className="text-stone">{tr('Inga skador.', 'No wounds.')}</p>}
         {s.wounds.map((w) => {

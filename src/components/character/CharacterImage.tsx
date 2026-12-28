@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { ImagePlus, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -10,8 +10,8 @@ const problem = (err: unknown, tr: Tr) => err instanceof UnreadableImage
   ? tr('Filen gick inte att läsa som bild. Prova en JPG eller PNG.', 'The file could not be read as a picture. Try a JPG or PNG.')
   : tr('Bilden kunde inte sparas. Försök igen.', 'The picture could not be saved. Try again.')
 
-/** The player's own picture of their character. The same in every game. */
-export function CharacterImage({ campaignId, name }: { campaignId: string; name: string | null }) {
+/** The player's own picture of their character. `children`, such as the name, stand beside it. */
+export function CharacterImage({ campaignId, name, children }: { campaignId: string; name: string | null; children?: ReactNode }) {
   const tr = useTr()
   const file = useRef<HTMLInputElement>(null)
   const [image, setImage] = useState<string | null>(null)
@@ -48,8 +48,8 @@ export function CharacterImage({ campaignId, name }: { campaignId: string; name:
     if (chosen) void run(() => saveCharacterImage(campaignId, chosen))
   }
 
-  if (status === 'unavailable') return null
-  if (status === 'failed') return <p className="mb-4 text-sm text-stone">{tr('Karaktärens bild kunde inte hämtas.', "The character's picture could not be loaded.")}</p>
+  if (status === 'unavailable') return children
+  if (status === 'failed') return <>{children}<p className="mb-4 text-sm text-stone">{tr('Karaktärens bild kunde inte hämtas.', "The character's picture could not be loaded.")}</p></>
 
   const label = name ? tr(`Bild på ${name}`, `Picture of ${name}`) : tr('Bild på karaktären', 'Picture of the character')
   return (
@@ -64,7 +64,8 @@ export function CharacterImage({ campaignId, name }: { campaignId: string; name:
         </div>
       )}
       <div className="min-w-0">
-        <div className="flex flex-wrap gap-2">
+        {children}
+        <div className={`flex flex-wrap gap-2 ${children ? 'mt-2' : ''}`}>
           <Button size="sm" variant="outline" loading={saving} disabled={status === 'loading'} icon={<ImagePlus className="h-4 w-4" aria-hidden="true" />} onClick={() => file.current?.click()}>
             {image ? tr('Byt bild', 'Change picture') : tr('Lägg till bild', 'Add a picture')}
           </Button>
