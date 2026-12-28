@@ -5,6 +5,7 @@ import { useTr } from '@/lib/i18n'
 import type { PlayProps } from '../../ui'
 import { AMMO, BACKPACK_LINES, BITE_TIME, CLASSES, CRAFT_NAMES, GEAR, GEAR_INFO, GUN, GUNS, MATERIAL_NAMES, MELEE, MELEE_BY_ID, MOLOTOV_STEPS, PERKS, RECIPES, SILENCER, SKILL_NAMES, SKILL_PAGES, SKILLS, THROWABLE_NAMES, THROWABLES, WOUNDS, type CraftId } from '../data'
 import { gunStats, maxHealth, packLines, perk, situational, skillValue, toolLevel, type Slot } from '../state'
+import { AddItem } from './AddItem'
 import { LogPart, Materials, NowPart, OldTexts, ProfileTab, WorldPart } from './Fieldbook'
 import { Fight } from './Tray'
 import { Icon, Page, Section } from './parts'
@@ -115,6 +116,7 @@ function GearTab({ game, act, busy }: PlayProps) {
   )
   return (
     <div>
+      <AddItem game={game} act={act} busy={busy} />
       <Section title={tr('Vapen', 'Weapons')} icon="ammo">
         {s.guns.map((g) => {
           const base = GUN.get(g.id)!

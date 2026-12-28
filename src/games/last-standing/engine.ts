@@ -11,6 +11,7 @@ import {
   addGun, addMelee, addThrowable, freeSlot, gunStats, maxHealth, meleeDurability, packLines, perk, RuleError, situational, skillValue, toolLevel, uid,
   type BonusPart, type CombatEnemy, type Encounter, type Incoming, type Offer, type Slot, type Stuff, type Survivor, type Zone,
 } from './state'
+import { knownThing, MAX_ITEM_COUNT, MAX_ITEM_NAME } from './things'
 
 export type Rng = (sides: number) => number
 export const randomDie: Rng = (sides) => Math.floor(Math.random() * sides) + 1
@@ -59,7 +60,7 @@ export interface Step {
 
 export type Action =
   | { type: 'scavenge' } | { type: 'findThrowable'; want: 'bottle' | 'brick' } | { type: 'reload'; weapon?: string } | { type: 'draw'; weapon: string } | { type: 'equip'; weapon: string; slot: Slot }
-  | { type: 'wear'; gear: GearId; on: boolean } | { type: 'drop'; item: string } | { type: 'useKit' } | { type: 'useMedicine'; wound?: string } | { type: 'endure' } | { type: 'treat'; wound: string }
+  | { type: 'wear'; gear: GearId; on: boolean } | { type: 'drop'; item: string } | { type: 'add'; item: string; count?: number } | { type: 'useKit' } | { type: 'useMedicine'; wound?: string } | { type: 'endure' } | { type: 'treat'; wound: string }
   | { type: 'craft'; item: CraftId } | { type: 'build'; kind: 'gun' | 'melee' | 'gear' | 'silencer' | 'brassKnuckles' | 'blades'; id: string }
   | { type: 'buyPerk'; perk: string } | { type: 'upgradeGun'; weapon: string; path: string } | { type: 'upgradeMolotov'; path: 'burn' | 'spread' }
   | { type: 'sneak'; target?: string } | { type: 'stealthKill'; target: string } | { type: 'distract' } | { type: 'place'; item: 'nailBomb' | 'trapMine' }
@@ -463,6 +464,46 @@ class Turn {
     s.gear.push(gear)
     this.say(`Du hittar ${name[0].toLowerCase()}.`, `You find a ${name[1].toLowerCase()}.`, page)
   }
+  /** Something picked up outside the loot tables: by the player's own word or in the story. */
+  collect(item: string, wanted = 1) {
+    const s = this.s
+    const text = item.trim().replace(/\s+/g, ' ').slice(0, MAX_ITEM_NAME)
+    if (!text) throw new RuleError('Skriv vad du vill lägga till.', 'Write what you want to add.')
+    const count = Math.max(1, Math.min(MAX_ITEM_COUNT, Math.round(Number(wanted)) || 1))
+    const known = knownThing(text)
+    const got = (n: number, name: Bilingual) => this.say(`Du har nu med dig ${n > 1 ? `${n} × ` : ''}${name[0]}.`, `You now carry ${n > 1 ? `${n} × ` : ''}${name[1]}.`, null)
+    if (!known) {
+      this.room()
+      const line = count > 1 ? `${text} × ${count}` : text
+      s.pack.push(line)
+      return got(1, [line, line])
+    }
+    switch (known.kind) {
+      case 'gun': case 'melee':
+        if (freeSlot(s, known.kind === 'gun' ? GUN.get(known.id)!.size : 'melee') === 'pack') this.room()
+        if (known.kind === 'gun') addGun(s, known.id)
+        else addMelee(s, known.id)
+        return got(1, known.name)
+      case 'gear':
+        if (s.gear.includes(known.id)) throw new RuleError(`Du har redan: ${known.name[0]}.`, `You already have: ${known.name[1]}.`)
+        if (!known.id.endsWith('Holster')) this.room()
+        s.gear.push(known.id)
+        return got(1, known.name)
+      case 'throwable': {
+        const added = addThrowable(s, known.id, count)
+        if (!added) throw new RuleError(`Du kan bara bära ${MAX_THROWABLES} av samma sort.`, `You can only carry ${MAX_THROWABLES} of a kind.`, 25)
+        return got(added, known.name)
+      }
+      case 'carried':
+        if (s.bottleBrick) throw new RuleError('Du bär redan en flaska eller tegelsten.', 'You already carry a bottle or brick.')
+        s.bottleBrick = known.id
+        return got(1, known.name)
+      case 'ammo': s.ammo[known.id] += count; break
+      case 'material': s.materials[known.id] += count; break
+      case 'amount': s[known.id] += count
+    }
+    got(count, known.name)
+  }
   giveWeapon(kind: 'gun' | 'melee', id: string, page: number) {
     const s = this.s
     const name = (kind === 'gun' ? GUN.get(id) : MELEE_BY_ID.get(id))?.name ?? 'Shiv'
@@ -582,6 +623,9 @@ class Turn {
         else if (packLines(s) > BACKPACK_LINES) this.room(0)
         return this.fighting
       }
+      case 'add':
+        this.collect(String(a.item ?? ''), a.count)
+        return false
       case 'drop': {
         const at = s.pack.indexOf(a.item)
         if (at >= 0) s.pack.splice(at, 1)
@@ -1458,6 +1502,13 @@ export function gmEncounter(state: Survivor, input: GmEncounter, rules: string[]
 export function gmOffer(state: Survivor, offer: Offer): Survivor {
   if (state.encounter) return state
   return { ...structuredClone(state), offer }
+}
+
+/** Something the survivor picked up in the story. */
+export function gmFound(state: Survivor, item: string, count: number, rules: string[]): Step {
+  const turn = new Turn(state, rules, randomDie)
+  turn.collect(item, count)
+  return finish(turn, false)
 }
 
 /** Story events with fixed consequences. */

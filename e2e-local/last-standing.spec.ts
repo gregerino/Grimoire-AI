@@ -53,6 +53,23 @@ test('the player can ask for a check and gets the roll card', async ({ page }) =
   await expect(dice).toHaveCount(0)
 })
 
+test('own things are added under gear, and so is what the story picks up', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await turn(page, 'I take the key.', 'The key is cold in your pocket.', { found: [{ item: 'Rostig nyckel' }] })
+  await page.getByRole('navigation', { name: 'Spelets områden' }).getByRole('button', { name: 'Överlevare' }).click()
+  await expect(page.getByRole('button', { name: 'Lämna: Rostig nyckel' })).toBeVisible()
+  const form = page.getByRole('form', { name: 'Lägg till utrustning' })
+  await form.getByLabel('Föremål').fill('Mors halsband')
+  await form.scrollIntoViewIfNeeded()
+  await shot(page, 'ls-add-390')
+  await form.getByRole('button', { name: 'Lägg till' }).click()
+  await expect(page.getByRole('button', { name: 'Lämna: Mors halsband' })).toBeVisible()
+  await expect(form.getByLabel('Föremål')).toHaveValue('')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+})
+
 test('a fight is fought with the rules of the book, one story per round', async ({ page }) => {
   await reset(bothGames())
   await page.goto(lsPlay)

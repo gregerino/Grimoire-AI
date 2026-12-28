@@ -1,6 +1,6 @@
 import { LAST_STANDING } from '../../src/games/last-standing/info'
 import { AMMO, CLASSES, DIFFICULTIES, ENEMY, GEAR_INFO, GUN, LOOT_THEMES, MATERIAL_NAMES, MATERIALS, MELEE_BY_ID, SKILLS, THROWABLE_NAMES, THROWABLES, WOUNDS } from '../../src/games/last-standing/data'
-import { gmBoost, gmCheck, gmEncounter, gmEvent, gmOffer, gmZone, passTurn, perform, resolveRoll, rollFor, type Action, type Step } from '../../src/games/last-standing/engine'
+import { gmBoost, gmCheck, gmEncounter, gmEvent, gmFound, gmOffer, gmZone, passTurn, perform, resolveRoll, rollFor, type Action, type Step } from '../../src/games/last-standing/engine'
 import { createSurvivor, gunStats, maxHealth, packLines, RuleError, type CreationInput, type Offer, type Stuff, type Survivor } from '../../src/games/last-standing/state'
 import { survivorChanges } from '../../src/games/last-standing/changes'
 import { motifFor } from '../../src/games/last-standing/motifs'
@@ -71,8 +71,8 @@ const engine: ServerEngine = {
     if (!action || typeof action.type !== 'string') throw new RuleError('Okänd handling.', 'Unknown action.')
     if (pending?.kind === 'roll' && action.type !== 'journal') throw new RuleError('Slå färdigt det väntande slaget först.', 'Finish the waiting roll first.')
     const step = perform(s, action, rulesOf(campaign))
-    // Writing in the journal leaves everything else as it is.
-    const next = action.type === 'journal' ? pending : wait(id, step)
+    // Writing in the journal or packing a thing leaves everything else as it is.
+    const next = action.type === 'journal' || action.type === 'add' ? pending : wait(id, step)
     return { data: step.state, pending: next, log: keep([...log, entry(id, actionLabel(action, s), step, s)]) }
   },
 
@@ -164,6 +164,16 @@ const engine: ServerEngine = {
     }
 
     if (proposal && !s.dead) {
+      // Things picked up in the text. What the app already handed out in the
+      // result told by this reply is not added once more.
+      const handedOut = new Set(before.log.filter((x) => told.includes(x.id)).flatMap((x) => x.changes?.map((c) => c.key) ?? []))
+      for (const x of (Array.isArray(proposal.found) ? proposal.found : []).slice(0, 5)) {
+        const item = words(typeof x === 'string' ? x : object(x)?.item, 80)
+        if (item) attempt(() => {
+          const step = gmFound(s, item, whole(object(x)?.count, 1, 20, 1), rules)
+          if (!survivorChanges(s, step.state).some((c) => handedOut.has(c.key))) take(['Upplockat', 'Picked up'], step)
+        })
+      }
       const zone = object(proposal.zone)
       if (zone && words(zone.name, 80)) {
         s = gmZone(s, {

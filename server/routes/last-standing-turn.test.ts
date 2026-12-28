@@ -87,6 +87,33 @@ describe('a turn', () => {
     expect(JSON.stringify(await view())).not.toMatch(/SECRET|"dc"|purpose|"loot"|difficult/)
   })
 
+  it('puts what the story says was picked up in the gear, once', async () => {
+    const turnId = newId()
+    const reply = `You pocket the key.${block('gamestate', { found: [{ item: 'Rostig nyckel' }, { item: 'gas mask' }, { item: '9mm', count: 3 }, { item: '' }, 7] })}`
+    const res = await turn('I take it.', reply, { turn_id: turnId })
+    expect(survivor().pack).toEqual(['Rostig nyckel'])
+    expect(survivor().gear).toContain('gasMask')
+    expect(survivor().ammo['9mm']).toBe(3)
+    expect((res.events.find((e) => e.changes)!.changes as { key: string }[]).map((c) => c.key)).toContain('pack:Rostig nyckel:+')
+    await turn('I take it.', undefined, { turn_id: turnId })
+    expect(survivor().pack).toHaveLength(1)
+    expect(prompt()).toContain('"found"')
+  })
+  it('does not hand out again what a told result already gave', async () => {
+    const now = survivor()
+    now.zone = { name: 'Shop', loot: 'easy', theme: 'general', attempts: 1, dark: false, spores: false, safe: false, sneakGranted: false }
+    saved().log = [{ id: 'x', title: ['Sök', 'Search'], facts: [], narrate: true, told: false, changes: [{ key: 'ammo:9mm', title: ['', ''], target: { type: 'gear', id: null } }] }]
+    await turn('🎲', `Three rounds and a comb.${block('gamestate', { found: [{ item: '9mm', count: 3 }, { item: 'Comb' }] })}`)
+    expect(survivor().ammo['9mm']).toBe(0)
+    expect(survivor().pack).toEqual(['Comb'])
+  })
+  it('lets the player add their own things without disturbing a waiting proposal', async () => {
+    await turn('I search.', `Shelves.${block('gamestate', { zone: check.zone, action: { type: 'scavenge' } })}`)
+    const res = await act({ type: 'add', item: 'Mors halsband' })
+    expect(res.body.game).toMatchObject({ untold: false, pending: { kind: 'action' }, survivor: { pack: ['Mors halsband'] } })
+    expect((await act({ type: 'add', item: '  ' })).status).toBe(422)
+  })
+
   it('gives the player the check they asked for', async () => {
     const [line] = checkRequest('instinct', 'lyssnar efter patrullen')
     expect(line).toBe('🎲 Instinkt: lyssnar efter patrullen')

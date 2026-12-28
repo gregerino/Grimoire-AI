@@ -92,6 +92,7 @@ export function actionLabel(action: Action, s: Pick<Survivor, 'guns' | 'melee' |
     case 'draw': return w((n) => `Ta fram ${n[0]}`, (n) => `Draw ${n[1]}`, action.weapon === 'unarmed' ? ['händerna', 'your hands'] : weapon(action.weapon))
     case 'equip': return w((n) => `Flytta ${n[0]}`, (n) => `Move the ${n[1]}`, weapon(action.weapon))
     case 'wear': return w((n) => `${action.on ? 'Ta på' : 'Ta av'} ${n[0]}`, (n) => `${action.on ? 'Put on' : 'Take off'} ${n[1]}`, GEAR_INFO[action.gear]?.name ?? both(action.gear))
+    case 'add': return [`Lägg till: ${action.item}`, `Add: ${action.item}`]
     case 'drop': return ['Lämna ett föremål', 'Leave something behind']
     case 'useKit': return ['Använd förbandslåda', 'Use a first aid kit']
     case 'useMedicine': return ['Använd medicin', 'Use medicine']
