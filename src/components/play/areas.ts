@@ -18,6 +18,7 @@ const AREAS = {
     icon: BookOpen,
     label: ['Dagbok', 'Diary'],
     tabs: {
+      now: ['Just nu', 'Right now'],
       chapters: ['Kapitel', 'Chapters'],
       quests: ['Uppdrag', 'Quests'],
       goals: ['Mål', 'Goals'],
@@ -51,7 +52,8 @@ const AREAS = {
 } satisfies Record<string, { icon: LucideIcon; label: Label; tabs: Record<string, Label> }>
 
 export type AreaId = keyof typeof AREAS
-export interface OpenPanel { area: AreaId; tab: string }
+/** `focus` is a row or section to show in the tab. */
+export interface OpenPanel { area: AreaId; tab: string; focus?: string | null }
 
 export const AREA_IDS = Object.keys(AREAS) as AreaId[]
 export type Areas = Record<AreaId, { icon: LucideIcon; label: Label; tabs: Record<string, Label> }>
@@ -61,7 +63,7 @@ export function areasOf(play: PlayUi | undefined): Areas {
   if (!play) return AREAS
   return {
     character: { icon: AREAS.character.icon, ...play.character },
-    diary: { icon: AREAS.diary.icon, label: play.diary.label, tabs: { ...play.diary.tabs, ...AREAS.diary.tabs } },
+    diary: { icon: AREAS.diary.icon, label: play.diary.label, tabs: play.diary.tabs },
     world: { ...AREAS.world, tabs: { locations: AREAS.world.tabs.locations, npcs: AREAS.world.tabs.npcs } },
     combat: { icon: AREAS.combat.icon, ...play.combat },
     settings: { ...AREAS.settings, tabs: { ...AREAS.settings.tabs, memory: ['Spelledarens minne', "Game master's memory"] } },

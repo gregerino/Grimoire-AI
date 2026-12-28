@@ -6,6 +6,7 @@ import { NpcReviews } from '@/components/campaign/NpcReviews'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SkeletonList } from '@/components/ui/Skeleton'
+import { useJournal } from '@/hooks/useJournal'
 import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { say } from '@/lib/errors'
 import { useTr } from '@/lib/i18n'
@@ -26,7 +27,8 @@ const inputClass = 'min-w-0 rounded-md border border-navy bg-midnight px-3 py-2 
 
 export function NpcTab({ campaignId, focusId = null, onOpenChapter }: Props) {
   const tr = useTr()
-  const { rows: all, loading, refetch } = useRealtimeTable<Npc>({ table: 'npcs', campaignId })
+  // The same rows as the notes and quests that link to people.
+  const { rows: all, loading, refetch } = useJournal().npcTable
   const { rows: logs } = useRealtimeTable<NpcInteractionLog>({ table: 'npc_interaction_logs', campaignId })
   const [showForm, setShowForm] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(focusId)

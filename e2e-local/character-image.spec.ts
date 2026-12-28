@@ -83,7 +83,7 @@ test('a file that is no picture, and a save that fails, are explained and change
 })
 
 test('without migration 021 the picture is hidden and the sheet still works', async ({ page }) => {
-  await reset(bothGames(), true, false)
+  await reset(bothGames(), true, true, false)
   await page.goto(`/campaign/${DND}`)
   await page.getByRole('tab', { name: 'Karaktär' }).click()
   await expect(page.getByText('Koppla din karaktär från D&D Beyond')).toBeVisible()

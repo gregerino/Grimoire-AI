@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Dices, Loader2, Send } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Dices, Loader2, NotebookPen, Send } from 'lucide-react'
 import { MicButton } from '@/components/chat/MicButton'
 import { Button } from '@/components/ui/Button'
 import { useTr } from '@/lib/i18n'
@@ -8,6 +8,8 @@ import type { SttLanguage } from '@/hooks/useSpeechRecognition'
 interface Props {
   /** False in games where the app holds the waiting roll itself. */
   manualRoll: boolean
+  /** The game's own way to ask for a roll, behind the dice button. `close` hides it again. */
+  rollRequest?: (close: () => void) => ReactNode
   input: string
   onInputChange: (value: string) => void
   onSend: () => void
@@ -18,6 +20,8 @@ interface Props {
   pendingRoll: string | null
   suggestions: string[]
   streaming: boolean
+  /** Opens the note field. Missing when notes cannot be saved. */
+  onNote?: () => void
   sttLang: SttLanguage
   onSttTranscript: (text: string) => void
 }
@@ -25,7 +29,7 @@ interface Props {
 const noop = () => {}
 
 export function PlayerInput({
-  manualRoll, input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, pendingRoll, suggestions, streaming, sttLang, onSttTranscript,
+  manualRoll, rollRequest, input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, pendingRoll, suggestions, streaming, onNote, sttLang, onSttTranscript,
 }: Props) {
   const tr = useTr()
   const field = useRef<HTMLTextAreaElement>(null)
@@ -34,6 +38,7 @@ export function PlayerInput({
   /** A suggestion waiting for an answer because there is already a draft. */
   const [conflict, setConflict] = useState<string | null>(null)
   const showRoll = manualRoll && (rollOpen || !!pendingRoll || !!rollInput)
+  const showRequest = !!rollRequest && rollOpen
 
   // Size follows the text however it got there: typing, voice or a suggestion.
   useEffect(() => {
@@ -113,9 +118,12 @@ export function PlayerInput({
           </div>
         )}
 
+        {showRequest && rollRequest(() => setRollOpen(false))}
+
         <div className="flex items-end gap-2">
           <textarea
             ref={field}
+            id="say"
             value={input}
             onChange={(e) => onInputChange(e.target.value)}
             onKeyDown={sendOnEnter(onSend)}
@@ -126,12 +134,20 @@ export function PlayerInput({
               listening ? 'border-blood-light' : 'border-navy hover:border-dusk'
             }`}
           />
-          {manualRoll && <button
+          {onNote && <button
+            onClick={onNote}
+            aria-label={tr('Anteckna', 'Take a note')}
+            title={tr('Anteckna', 'Take a note')}
+            className="flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-navy bg-dark-navy text-stone transition-colors hover:text-gold focus-ring lg:w-auto lg:px-3"
+          >
+            <NotebookPen className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" /><span className="hidden text-sm lg:inline">{tr('Anteckna', 'Take a note')}</span>
+          </button>}
+          {(manualRoll || rollRequest) && <button
             onClick={() => setRollOpen((v) => !v)}
-            aria-label={tr('Tärningsslag', 'Dice roll')}
-            aria-expanded={showRoll}
+            aria-label={rollRequest ? tr('Begär ett slag', 'Ask for a check') : tr('Tärningsslag', 'Dice roll')}
+            aria-expanded={showRoll || showRequest}
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border transition-colors focus-ring ${
-              showRoll ? 'border-gold/60 text-gold' : 'border-navy bg-dark-navy text-stone hover:text-gold'
+              showRoll || showRequest ? 'border-gold/60 text-gold' : 'border-navy bg-dark-navy text-stone hover:text-gold'
             }`}
           >
             <Dices className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />

@@ -23,7 +23,13 @@ const DEFAULTS: Record<string, () => Row> = {
   }),
   ai_settings: () => ({ level: 'balanced', per_model: {} }),
   sessions: () => ({ title: null, summary: null, recap: null, open_question: null, scene_memory: null, scene_memory_until: null, started_at: new Date().toISOString(), ended_at: null }),
-  messages: () => ({ suggested_actions: [], turn_id: null, mechanics: null }),
+  messages: () => ({ suggested_actions: [], turn_id: null, mechanics: null, changes: null }),
+  journal_entries: () => ({
+    kind: 'note', certainty: null, quote: null, comment: '', speaker_npc_id: null, source_kind: null, session_id: null, message_id: null, quote_start: null,
+    location_id: null, world_day: null, world_hour: null, npc_ids: [], location_ids: [], quest_ids: [], conflict_ids: [], pinned: false, visibility: 'private',
+    updated_at: new Date().toISOString(),
+  }),
+  journal_state: () => ({ followed_kind: null, followed_id: null, followed_recipe: null, seen_at: null, updated_at: new Date().toISOString() }),
   npcs: () => ({
     description: null, race: null, occupation: null, disposition: 'neutral', is_alive: true, notes: null, location: null,
     backstory: null, relationship: null, portrait_url: null, location_id: null, merged_into: null, distinct_from: [],
@@ -57,9 +63,19 @@ const GAME_COLUMNS: Record<string, string[]> = {
   rulebooks: ['system_id', 'ruleset_version', 'kind', 'content_hash'],
 }
 const GAME_TABLES = ['game_states', 'ai_usage', 'ai_settings']
+const JOURNAL_COLUMNS: Record<string, string[]> = { messages: ['changes'] }
+const JOURNAL_TABLES = ['journal_entries', 'journal_state']
 const IMAGE_TABLES = ['character_images']
+/** ON DELETE SET NULL, for the links the journal must survive losing. */
+const SET_NULL: Record<string, [table: string, column: string][]> = {
+  messages: [['journal_entries', 'message_id']],
+  sessions: [['journal_entries', 'session_id']],
+  npcs: [['journal_entries', 'speaker_npc_id']],
+  world_locations: [['journal_entries', 'location_id']],
+  quests: [['journal_state', 'followed_id']],
+}
 /** Row level security without a policy: only the server may read these. */
-const HIDDEN = ['story_threads', 'game_states']
+const HIDDEN = ['story_threads', 'game_states', 'journal_entries', 'journal_state']
 
 export class PostgrestEmulator {
   tables: Tables = {}
@@ -69,6 +85,8 @@ export class PostgrestEmulator {
   migrated = true
   /** Set false to behave like a database that has not run migration 019. */
   gamesMigrated = true
+  /** Set false to behave like a database that has not run migration 020. */
+  journalMigrated = true
   /** Set false to behave like a database that has not run migration 021. */
   imagesMigrated = true
   /** Tables that refuse writes, for testing what happens when saving fails. */
@@ -88,7 +106,7 @@ export class PostgrestEmulator {
   }
 
   private missing(table: string): string[] {
-    return [...(this.migrated ? [] : NEW_COLUMNS[table] ?? []), ...(this.gamesMigrated ? [] : GAME_COLUMNS[table] ?? [])]
+    return [...(this.migrated ? [] : NEW_COLUMNS[table] ?? []), ...(this.gamesMigrated ? [] : GAME_COLUMNS[table] ?? []), ...(this.journalMigrated ? [] : JOURNAL_COLUMNS[table] ?? [])]
   }
 
   /** `userId` null means the service role. */
@@ -108,7 +126,7 @@ export class PostgrestEmulator {
       new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
     if (table.startsWith('rpc/')) return json(200, [])
-    if ((!this.migrated && NEW_TABLES.includes(table)) || (!this.gamesMigrated && GAME_TABLES.includes(table)) || (!this.imagesMigrated && IMAGE_TABLES.includes(table))) return json(404, { code: 'PGRST205', message: `Could not find the table '${table}'` })
+    if ((!this.migrated && NEW_TABLES.includes(table)) || (!this.gamesMigrated && GAME_TABLES.includes(table)) || (!this.journalMigrated && JOURNAL_TABLES.includes(table)) || (!this.imagesMigrated && IMAGE_TABLES.includes(table))) return json(404, { code: 'PGRST205', message: `Could not find the table '${table}'` })
 
     const matches = this.filter(url.searchParams)
     const single = req.headers.get('accept')?.includes('vnd.pgrst.object') ?? false
@@ -147,6 +165,9 @@ export class PostgrestEmulator {
       if (table === 'messages' && incoming.some((r) => r.turn_id && all.some((m) => m.turn_id === r.turn_id && m.session_id === r.session_id && m.role === r.role))) {
         return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "idx_messages_turn"' })
       }
+      if (table === 'journal_entries' && !conflict && incoming.some((r) => all.some((e) => e.id === r.id))) {
+        return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "journal_entries_pkey"' })
+      }
       const saved = incoming.map((row) => {
         const existing = conflict && all.find((r) => conflict.every((c) => r[c] === row[c]))
         if (existing) return Object.assign(existing, row)
@@ -167,6 +188,8 @@ export class PostgrestEmulator {
     }
     if (req.method === 'DELETE') {
       this.tables[table] = this.tables[table].filter((r) => !targets.includes(r))
+      const gone = new Set(targets.map((r) => r.id))
+      for (const [other, column] of SET_NULL[table] ?? []) for (const row of this.tables[other] ?? []) if (gone.has(row[column])) row[column] = null
       return wantsRows ? reply(targets) : json(204, null)
     }
     return json(405, { message: 'Method not supported' })

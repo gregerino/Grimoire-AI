@@ -1,7 +1,8 @@
 import { LAST_STANDING } from '../../src/games/last-standing/info'
 import { AMMO, CLASSES, DIFFICULTIES, ENEMY, GEAR_INFO, GUN, LOOT_THEMES, MATERIAL_NAMES, MATERIALS, MELEE_BY_ID, SKILLS, THROWABLE_NAMES, THROWABLES, WOUNDS } from '../../src/games/last-standing/data'
-import { gmBoost, gmCheck, gmEncounter, gmEvent, gmOffer, gmZone, passTurn, perform, resolveRoll, rollFor, type Action, type Step } from '../../src/games/last-standing/engine'
+import { gmBoost, gmCheck, gmEncounter, gmEvent, gmFound, gmOffer, gmZone, passTurn, perform, resolveRoll, rollFor, type Action, type Step } from '../../src/games/last-standing/engine'
 import { createSurvivor, gunStats, maxHealth, packLines, RuleError, type CreationInput, type Offer, type Stuff, type Survivor } from '../../src/games/last-standing/state'
+import { survivorChanges } from '../../src/games/last-standing/changes'
 import { motifFor } from '../../src/games/last-standing/motifs'
 import { actionLabel, canLeave, publicPending, publicSurvivor, type GameView, type LogEntry, type Pending } from '../../src/games/last-standing/view'
 import type { Bilingual } from '../../src/games/types'
@@ -42,7 +43,10 @@ function stuff(v: unknown): Stuff {
 }
 
 // ── The engine behind the API ──────────────────────────────
-const entry = (id: string, title: Bilingual, step: Step): LogEntry => ({ id, title, facts: step.facts, ...(step.outcome && { outcome: step.outcome }), narrate: step.narrate, told: !step.narrate })
+const entry = (id: string, title: Bilingual, step: Step, before: Survivor): LogEntry => {
+  const changes = survivorChanges(before, step.state)
+  return { id, title, facts: step.facts, ...(step.outcome && { outcome: step.outcome }), ...(changes.length > 0 && { changes }), narrate: step.narrate, told: !step.narrate }
+}
 const wait = (id: string, step: Step): Pending | null => (step.roll ? { id, kind: 'roll', roll: step.roll, ...(step.rerolls?.length && { rerolls: step.rerolls }) } : null)
 const keep = (log: LogEntry[]) => log.slice(-KEEP_LOG)
 
@@ -67,9 +71,9 @@ const engine: ServerEngine = {
     if (!action || typeof action.type !== 'string') throw new RuleError('Okänd handling.', 'Unknown action.')
     if (pending?.kind === 'roll' && action.type !== 'journal') throw new RuleError('Slå färdigt det väntande slaget först.', 'Finish the waiting roll first.')
     const step = perform(s, action, rulesOf(campaign))
-    // Writing in the journal leaves everything else as it is.
-    const next = action.type === 'journal' ? pending : wait(id, step)
-    return { data: step.state, pending: next, log: keep([...log, entry(id, actionLabel(action, s), step)]) }
+    // Writing in the journal or packing a thing leaves everything else as it is.
+    const next = action.type === 'journal' || action.type === 'add' ? pending : wait(id, step)
+    return { data: step.state, pending: next, log: keep([...log, entry(id, actionLabel(action, s), step, s)]) }
   },
 
   roll(campaign, row, id, input) {
@@ -84,7 +88,7 @@ const engine: ServerEngine = {
       naturals: decision || (pending.roll.critChoice && choice === 'max') ? undefined : own ?? rollFor(pending.roll),
       choice, inspiration: input.inspiration === true, decision,
     }, rulesOf(campaign))
-    return { data: step.state, pending: wait(id, step), log: keep([...log, entry(id, pending.roll.title, step)]) }
+    return { data: step.state, pending: wait(id, step), log: keep([...log, entry(id, pending.roll.title, step, s)]) }
   },
 
   characterName: (row) => (row.data as Survivor).journal.name ?? '',
@@ -136,6 +140,8 @@ const engine: ServerEngine = {
 
   untold: (row) => parts(row).log.filter((x) => !x.told),
 
+  changes: (before, after) => survivorChanges(before.data as Survivor, after.data as Survivor),
+
   afterReply(campaign, row, proposal, told, locationType): ReplyResult {
     const before = parts(row)
     const rules = rulesOf(campaign)
@@ -150,13 +156,24 @@ const engine: ServerEngine = {
       }
     }
     const take = (title: Bilingual, step: Step) => {
+      const from = s
       s = step.state
       pending = wait(id, step) ?? pending
       // The model has just written this scene, so only later results wait to be told.
-      if (step.facts.length > 0) log.push({ ...entry(id, title, step), told: true })
+      if (step.facts.length > 0) log.push({ ...entry(id, title, step, from), told: true })
     }
 
     if (proposal && !s.dead) {
+      // Things picked up in the text. What the app already handed out in the
+      // result told by this reply is not added once more.
+      const handedOut = new Set(before.log.filter((x) => told.includes(x.id)).flatMap((x) => x.changes?.map((c) => c.key) ?? []))
+      for (const x of (Array.isArray(proposal.found) ? proposal.found : []).slice(0, 5)) {
+        const item = words(typeof x === 'string' ? x : object(x)?.item, 80)
+        if (item) attempt(() => {
+          const step = gmFound(s, item, whole(object(x)?.count, 1, 20, 1), rules)
+          if (!survivorChanges(s, step.state).some((c) => handedOut.has(c.key))) take(['Upplockat', 'Picked up'], step)
+        })
+      }
       const zone = object(proposal.zone)
       if (zone && words(zone.name, 80)) {
         s = gmZone(s, {

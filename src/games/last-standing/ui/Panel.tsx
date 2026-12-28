@@ -1,29 +1,48 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { useJournal } from '@/hooks/useJournal'
 import { useTr } from '@/lib/i18n'
 import type { PlayProps } from '../../ui'
-import { JOURNAL_LABELS } from '../character'
-import { AMMO, BACKPACK_LINES, BITE_TIME, CLASSES, CRAFT_NAMES, GEAR, GEAR_INFO, GUN, GUNS, MATERIAL_NAMES, MATERIALS, MELEE, MELEE_BY_ID, MOLOTOV_STEPS, PERKS, RECIPES, SILENCER, SKILL_NAMES, SKILL_PAGES, SKILLS, THROWABLE_NAMES, THROWABLES, WOUNDS, type CraftId } from '../data'
-import { gunStats, JOURNAL_FIELDS, maxHealth, packLines, perk, situational, skillValue, toolLevel, type JournalField, type Slot } from '../state'
+import { AMMO, BACKPACK_LINES, BITE_TIME, CLASSES, CRAFT_NAMES, GEAR, GEAR_INFO, GUN, GUNS, MATERIAL_NAMES, MELEE, MELEE_BY_ID, MOLOTOV_STEPS, PERKS, RECIPES, SILENCER, SKILL_NAMES, SKILL_PAGES, SKILLS, THROWABLE_NAMES, THROWABLES, WOUNDS, type CraftId } from '../data'
+import { gunStats, maxHealth, packLines, perk, situational, skillValue, toolLevel, type Slot } from '../state'
+import { AddItem } from './AddItem'
+import { LogPart, Materials, NowPart, OldTexts, ProfileTab, WorldPart } from './Fieldbook'
 import { Fight } from './Tray'
 import { Icon, Page, Section } from './parts'
 import { survivorOf } from './text'
 
-export function Panel({ tab, ...props }: PlayProps & { tab: string }) {
+export function Panel({ tab, focus, ...props }: PlayProps & { tab: string; focus?: string | null }) {
   const blocked = props.busy || props.game.pending?.kind === 'roll' || props.game.survivor.dead
   const p = { ...props, busy: blocked }
   switch (tab) {
-    case 'survivor': return <SurvivorTab {...p} />
-    case 'gear': return <GearTab {...p} />
+    case 'survivor': return <StateTab {...p} focus={focus} />
+    case 'profile': return <ProfileTab {...props} />
     case 'workshop': return <WorkshopTab {...p} />
     case 'perks': return <PerksTab {...p} />
-    case 'journal': return <JournalTab {...props} />
+    case 'now': return <NowPart {...props} />
+    case 'log': return <LogPart {...props} />
+    case 'goals': return <OldTexts {...props} />
+    case 'world': return <WorldPart {...props} />
     case 'encounter': return <EncounterTab {...p} />
     default: return null
   }
 }
 
 const row = 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-navy/60 py-2 last:border-b-0'
+
+/** Condition first, then what is carried. `focus` scrolls to one of them. */
+function StateTab({ focus, ...props }: PlayProps & { focus?: string | null }) {
+  const tr = useTr()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (focus) box.current?.querySelector(`[data-part="${CSS.escape(focus)}"]`)?.scrollIntoView({ block: 'start' }) }, [focus])
+  return (
+    <div ref={box}>
+      <div data-part="health"><SurvivorTab {...props} /></div>
+      <div data-part="gear" className="scroll-mt-2 border-t border-navy pt-4"><GearTab {...props} /></div>
+      <div data-part="supplies" className="scroll-mt-2 border-t border-navy pt-4"><Section title={tr('Material', 'Materials')} icon="parts"><Materials game={props.game} /></Section></div>
+    </div>
+  )
+}
 
 function SurvivorTab({ game, act, busy }: PlayProps) {
   const tr = useTr()
@@ -59,7 +78,7 @@ function SurvivorTab({ game, act, busy }: PlayProps) {
           <span className="text-parchment">{tr('Förbandslådor', 'First aid kits')}: {s.kits}</span>
           <Button size="sm" variant="outline" disabled={busy || s.kits < 1} onClick={() => act({ type: 'useKit' })}>{tr('Använd', 'Use')}</Button>
         </div>
-        <div className={row}><span className="text-parchment">{tr('Medicin', 'Medicine')}: {s.medicine}</span></div>
+        <div className={row}><span className="text-parchment">{tr('Medicin i packningen', 'Medicine in the pack')}: {s.medicine}</span></div>
       </Section>
       <Section title={tr('Färdigheter', 'Skills')} icon="d10">
         {SKILLS.map((k) => {
@@ -97,6 +116,7 @@ function GearTab({ game, act, busy }: PlayProps) {
   )
   return (
     <div>
+      <AddItem game={game} act={act} busy={busy} />
       <Section title={tr('Vapen', 'Weapons')} icon="ammo">
         {s.guns.map((g) => {
           const base = GUN.get(g.id)!
@@ -158,6 +178,7 @@ function Drop({ item, name, act, busy }: { item: string; name: string; act: Play
 function WorkshopTab({ game, act, busy }: PlayProps) {
   const tr = useTr()
   const s = survivorOf(game)
+  const { status, state, followRecipe } = useJournal()
   const [kind, setKind] = useState<'gun' | 'melee' | 'gear'>('gear')
   const have = (k: string) => (k === 'arrow' ? s.ammo.arrow : s.materials[k as keyof typeof s.materials])
   const builds = kind === 'gun' ? GUNS.map((g) => ({ id: g.id, name: g.name, craft: g.craft as number | null, page: g.page }))
@@ -168,13 +189,16 @@ function WorkshopTab({ game, act, busy }: PlayProps) {
     <div>
       <p className="mb-4 text-parchment">{parts(s.parts)}, {tr('verktygsnivå', 'tool level')} {toolLevel(s)}</p>
       <Section title={tr('Material', 'Materials')} icon="parts">
-        <p className="text-parchment">{MATERIALS.map((m) => `${tr(...MATERIAL_NAMES[m])} ${s.materials[m]}`).join(', ')}</p>
+        <Materials game={game} />
       </Section>
       <Section title={tr('Tillverka', 'Craft')}>
         {(Object.entries(RECIPES) as [CraftId, Record<string, number>][]).map(([id, recipe]) => (
           <div key={id} className={row}>
             <span><span className="block text-parchment">{tr(...CRAFT_NAMES[id])}</span><span className="text-sm text-stone">{Object.entries(recipe).map(([k, n]) => `${n} ${tr(...(k === 'arrow' ? CRAFT_NAMES.arrow : MATERIAL_NAMES[k as 'rag'])).toLowerCase()}`).join(', ')}</span></span>
+            <span className="flex flex-wrap gap-2">
+            {status === 'ready' && <Button size="sm" variant="ghost" aria-pressed={state.recipe === id} aria-label={`${state.recipe === id ? tr('Sluta följa receptet', 'Stop following the recipe') : tr('Följ recept', 'Follow recipe')}: ${tr(...CRAFT_NAMES[id])}`} onClick={() => void followRecipe(state.recipe === id ? null : id)}>{state.recipe === id ? tr('Följs', 'Followed') : tr('Följ recept', 'Follow recipe')}</Button>}
             <Button size="sm" variant="outline" disabled={busy || Object.entries(recipe).some(([k, n]) => have(k) < n)} aria-label={`${tr('Tillverka', 'Craft')} ${tr(...CRAFT_NAMES[id])}`} onClick={() => act({ type: 'craft', item: id })}>{tr('Tillverka', 'Craft')}</Button>
+            </span>
           </div>
         ))}
         <Page page={108} />
@@ -232,28 +256,6 @@ function PerksTab({ game, act, busy }: PlayProps) {
         </Section>
       ))}
     </div>
-  )
-}
-
-function JournalTab({ game, act, busy }: PlayProps) {
-  const tr = useTr()
-  const saved = game.survivor.journal
-  const [draft, setDraft] = useState<Partial<Record<JournalField, string>>>({})
-  const long: JournalField[] = ['motivation', 'traits', 'backstory', 'travelLog', 'relationships', 'objectives', 'notes', 'neutralFactions', 'enemyFactions', 'allyFactions', 'kills']
-  const changed = Object.entries(draft).filter(([k, v]) => v !== (saved[k as JournalField] ?? ''))
-  const field = 'w-full rounded-md border border-navy bg-midnight px-3 py-2 text-base text-parchment focus-ring'
-  return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); act({ type: 'journal', fields: Object.fromEntries(changed) as Record<string, string> }) }}>
-      {JOURNAL_FIELDS.map((k) => (
-        <label key={k} className="block space-y-1 text-sm text-stone">
-          {tr(...JOURNAL_LABELS[k])}
-          {long.includes(k)
-            ? <textarea rows={3} maxLength={4000} className={field} value={draft[k] ?? saved[k] ?? ''} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
-            : <input maxLength={200} className={field} value={draft[k] ?? saved[k] ?? ''} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />}
-        </label>
-      ))}
-      <div className="sticky bottom-0 bg-dark-navy py-2"><Button type="submit" disabled={busy || changed.length === 0}>{tr('Spara journalen', 'Save the journal')}</Button></div>
-    </form>
   )
 }
 

@@ -1,16 +1,19 @@
+import { memo, useMemo } from 'react'
+
 interface Props {
   text: string
 }
 
-export function Markdown({ text }: Props) {
-  const html = renderMarkdown(text)
+/** Memoized: a new object would make React replace the text, and with it what the player has marked. */
+export const Markdown = memo(function Markdown({ text }: Props) {
+  const html = useMemo(() => ({ __html: renderMarkdown(text) }), [text])
   return (
     <div
       className="prose-dm whitespace-pre-wrap text-sm leading-relaxed"
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={html}
     />
   )
-}
+})
 
 function escapeHtml(str: string): string {
   return str

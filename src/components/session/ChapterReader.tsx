@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Dices, Download, Target, Volume2, X } from 'lucide-react'
 import { Markdown } from '@/components/chat/Markdown'
+import { MessageMenu } from '@/components/journal/MessageMenu'
 import { Button } from '@/components/ui/Button'
 import { BookDivider } from '@/components/ui/Ornament'
 import { getMessages, listThreads } from '@/lib/api'
@@ -8,13 +9,20 @@ import { exportChapterPdf } from '@/lib/chapter-pdf'
 import { buildLinkIndex, happenedDuring, linkNames, type DiaryLink } from '@/lib/diary'
 import { useDateFormat, useTr } from '@/lib/i18n'
 import { cleanNarrative, parseDiceDisplay, toPlainText } from '@/lib/narrative'
+import type { Source } from '@/lib/journal'
+import { quotable, showSource } from '@/lib/passage'
 import { supabase } from '@/lib/supabase'
+import type { SourceResult } from '@/components/play/SourceBar'
 import type { Campaign, InventoryItem, Npc, PlayerThread, Session, WorldLocation } from '@/types/database'
 
 interface Props {
   campaign: Campaign
   session: Session
-  number: number
+  /** Null for a session that was never finished. */
+  number: number | null
+  /** A passage to bring into view, from a note or a search. */
+  source: Source | null
+  onSourceShown: (result: SourceResult) => void
   onClose: () => void
   onPrevious?: () => void
   onNext?: () => void
@@ -45,7 +53,7 @@ const iconButton = 'rounded-md p-2 text-stone transition-colors hover:text-parch
 
 /** Reads one chapter. Only ever reads: the game stays where it was. */
 export function ChapterReader({
-  campaign, session, number, onClose, onPrevious, onNext, onOpenNpc, onOpenLocation, onOpenChapter, onAddGoal, onSpeak,
+  campaign, session, number, source, onSourceShown, onClose, onPrevious, onNext, onOpenNpc, onOpenLocation, onOpenChapter, onAddGoal, onSpeak,
 }: Props) {
   const tr = useTr()
   const dates = useDateFormat()
@@ -54,10 +62,11 @@ export function ChapterReader({
   const [transcriptState, setTranscriptState] = useState<'closed' | 'loading' | 'open' | 'failed'>('closed')
   const heading = useRef<HTMLHeadingElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  const title = session.title || `${tr('Session', 'Session')} ${number}`
+  const article = useRef<HTMLElement>(null)
+  const title = session.title || (number ? `${tr('Session', 'Session')} ${number}` : tr('Oavslutad session', 'Unfinished session'))
 
   useEffect(() => {
-    heading.current?.focus()
+    heading.current?.focus({ preventScroll: true })
   }, [])
 
   useEffect(() => {
@@ -107,6 +116,24 @@ export function ChapterReader({
     }
   }
 
+  // A source in the conversation opens it first. Each request is answered once.
+  const shown = useRef<Source | null>(null)
+  const found = useRef(onSourceShown)
+  useEffect(() => { found.current = onSourceShown })
+  useEffect(() => {
+    if (!source || shown.current === source) return
+    if (source.kind === 'message' && source.messageId && !transcript) {
+      if (transcriptState === 'closed') void toggleTranscript()
+      else if (transcriptState === 'failed') shown.current = source
+      return
+    }
+    if (source.kind === 'message' && source.messageId && transcriptState !== 'open') return setTranscriptState('open')
+    shown.current = source
+    const root = source.kind === 'chapter' || !source.messageId ? body.current
+      : article.current?.querySelector<HTMLElement>(`[data-quotable][data-message="${CSS.escape(source.messageId)}"]`)
+    found.current(root ? showSource(root, source) : 'gone')
+  })
+
   const exportPdf = async () => {
     try {
       const messages = await loadTranscript()
@@ -131,6 +158,7 @@ export function ChapterReader({
 
   return (
     <article
+      ref={article}
       className="@container flex min-h-0 flex-1 flex-col bg-midnight"
       aria-labelledby="chapter-title"
       onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
@@ -160,17 +188,18 @@ export function ChapterReader({
         </Button>
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-8 md:px-10 md:py-12" tabIndex={0} aria-label={title} role="region">
+      <div data-scroller className="flex-1 overflow-y-auto overscroll-contain px-5 py-8 md:px-10 md:py-12" tabIndex={0} aria-label={title} role="region">
         <div className="mx-auto grid max-w-[62rem] gap-x-14 @min-[56rem]:grid-cols-[minmax(0,1fr)_14rem]">
           <header className="prose-narrative @min-[56rem]:col-span-2">
-            <p className="font-ui text-base text-stone">{tr('Kapitel', 'Chapter')} {number} · {dates.long(session.started_at)}</p>
+            <p className="font-ui text-base text-stone">{number && `${tr('Kapitel', 'Chapter')} ${number} · `}{dates.long(session.started_at)}</p>
             <h1 id="chapter-title" ref={heading} tabIndex={-1} className="mt-1 font-display text-3xl leading-tight outline-none md:text-4xl">{title}</h1>
             <BookDivider className="my-6" />
           </header>
 
-          <div ref={body} className="prose-narrative min-w-0 space-y-5">
+          <div ref={body} {...quotable({ kind: 'chapter', sessionId: session.id, messageId: null })} className="prose-narrative min-w-0 space-y-5">
             {paragraphs.map((segments, i) => (
-              <p key={i}>
+              // The line break keeps paragraphs apart when words are quoted.
+              <Fragment key={i}>{i > 0 && '\n'}<p>
                 {segments.map((segment, j) =>
                   segment.link ? (
                     <button
@@ -182,7 +211,7 @@ export function ChapterReader({
                     </button>
                   ) : segment.text,
                 )}
-              </p>
+              </p></Fragment>
             ))}
             {paragraphs.length === 0 && (
               <p className="text-stone">{tr('Inget dagboksinlägg skrevs för den här sessionen. Samtalet finns kvar nedan.', 'No diary entry was written for this session. The conversation is kept below.')}</p>
@@ -262,12 +291,18 @@ export function ChapterReader({
                 <div className="prose-narrative mt-4 space-y-5">
                   {transcript.length === 0 && <p className="text-stone">{tr('Inga repliker sparades.', 'Nothing was saved.')}</p>}
                   {transcript.map((message) => {
-                    if (message.role === 'assistant') return <Markdown key={message.id} text={message.content} />
+                    const quote = quotable({ kind: 'message', sessionId: session.id, messageId: message.id })
+                    if (message.role === 'assistant') return (
+                      <div key={message.id}>
+                        <div {...quote}><Markdown text={message.content} /></div>
+                        <MessageMenu messageId={message.id} latest={false} />
+                      </div>
+                    )
                     const roll = parseDiceDisplay(message.content)
                     return roll == null ? (
                       <div key={message.id} className="border-l-2 border-gold/60 pl-4">
                         <span className="block font-ui text-sm font-semibold text-gold">{campaign.character_name || tr('Du', 'You')}</span>
-                        <p className="whitespace-pre-wrap">{message.content}</p>
+                        <p className="whitespace-pre-wrap" {...quote}>{message.content}</p>
                       </div>
                     ) : (
                       <p key={message.id} className="flex items-center gap-2 font-ui text-base text-stone">

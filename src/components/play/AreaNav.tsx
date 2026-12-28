@@ -4,12 +4,14 @@ import { AREA_IDS, type AreaId, type Areas } from './areas'
 interface Props {
   areas: Areas
   inCombat: boolean
+  /** Changes the player has not looked at. */
+  unseen: number
   active: AreaId | null
   onSelect: (area: AreaId) => void
 }
 
 /** Five areas. A row under the header on phones, a rail on wider screens. */
-export function AreaNav({ areas, inCombat, active, onSelect }: Props) {
+export function AreaNav({ areas, inCombat, unseen, active, onSelect }: Props) {
   const tr = useTr()
 
   return (
@@ -35,6 +37,11 @@ export function AreaNav({ areas, inCombat, active, onSelect }: Props) {
             <span className="max-w-full truncate">{tr(...label)}</span>
             {alert && <span className="sr-only">{tr('Strid pågår', 'Fight in progress')}</span>}
             {alert && <span className="absolute right-[calc(50%-1.1rem)] top-1.5 h-2 w-2 rounded-full bg-blood-light" aria-hidden="true" />}
+            {id === 'diary' && unseen > 0 && (
+              <span className="absolute left-[calc(50%+0.35rem)] top-1 min-w-5 rounded-full bg-gold px-1 text-center text-xs font-semibold leading-5 text-dark-navy">
+                {unseen > 99 ? '99+' : unseen}<span className="sr-only"> {tr('nyheter sedan sist', 'changes since last time')}</span>
+              </span>
+            )}
             {selected && <span className="absolute inset-x-3 bottom-0 h-0.5 bg-gold md:inset-x-auto md:inset-y-2 md:left-0 md:h-auto md:w-0.5" aria-hidden="true" />}
           </button>
         )

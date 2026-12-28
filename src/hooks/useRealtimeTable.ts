@@ -7,9 +7,11 @@ interface Options<T> {
   campaignId: string
   orderBy?: keyof T & string
   ascending?: boolean
+  /** Only rows where this column is true are ever asked for. */
+  only?: keyof T & string
 }
 
-export function useRealtimeTable<T extends { id: string }>({ table, campaignId, orderBy = 'created_at' as keyof T & string, ascending = false }: Options<T>) {
+export function useRealtimeTable<T extends { id: string }>({ table, campaignId, orderBy = 'created_at' as keyof T & string, ascending = false, only }: Options<T>) {
   const [rows, setRows] = useState<T[]>([])
   const [loading, setLoading] = useState(true)
   // Two views can watch the same table at once, so each needs its own channel.
@@ -17,14 +19,11 @@ export function useRealtimeTable<T extends { id: string }>({ table, campaignId, 
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
 
   const fetchAll = useCallback(async () => {
-    const { data } = await supabase
-      .from(table)
-      .select('*')
-      .eq('campaign_id', campaignId)
-      .order(orderBy, { ascending })
+    const rowsOf = supabase.from(table).select('*').eq('campaign_id', campaignId)
+    const { data } = await (only ? rowsOf.eq(only as string, true) : rowsOf).order(orderBy, { ascending })
     if (data) setRows(data as T[])
     setLoading(false)
-  }, [table, campaignId, orderBy, ascending])
+  }, [table, campaignId, orderBy, ascending, only])
 
   useEffect(() => {
     fetchAll()

@@ -234,3 +234,9 @@ body {
   pointer-events: none;
   height: 0;
 }
+
+/* The passage a note came from. Set by src/lib/passage.ts. */
+::highlight(journal-source) {
+  background-color: var(--color-gold);
+  color: var(--color-midnight);
+}

@@ -2,6 +2,7 @@
 // Last Standing from the outside: creation, rolls, the story and what must
 // stay apart. The rules themselves are tested in src/games/last-standing.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { canRequestCheck, checkRequest } from '../../src/games/last-standing/check-request'
 import { BIO } from '../../src/games/last-standing/data'
 import type { GameView } from '../../src/games/last-standing/view'
 import type { Survivor } from '../../src/games/last-standing/state'
@@ -84,6 +85,49 @@ describe('a turn', () => {
     expect((saved().pending as { roll: { purpose: { dc: number } } }).roll.purpose.dc).toBe(9)
     expect(res.text).not.toMatch(/SECRET|"dc"|purpose|"loot"|difficult/)
     expect(JSON.stringify(await view())).not.toMatch(/SECRET|"dc"|purpose|"loot"|difficult/)
+  })
+
+  it('puts what the story says was picked up in the gear, once', async () => {
+    const turnId = newId()
+    const reply = `You pocket the key.${block('gamestate', { found: [{ item: 'Rostig nyckel' }, { item: 'gas mask' }, { item: '9mm', count: 3 }, { item: '' }, 7] })}`
+    const res = await turn('I take it.', reply, { turn_id: turnId })
+    expect(survivor().pack).toEqual(['Rostig nyckel'])
+    expect(survivor().gear).toContain('gasMask')
+    expect(survivor().ammo['9mm']).toBe(3)
+    expect((res.events.find((e) => e.changes)!.changes as { key: string }[]).map((c) => c.key)).toContain('pack:Rostig nyckel:+')
+    await turn('I take it.', undefined, { turn_id: turnId })
+    expect(survivor().pack).toHaveLength(1)
+    expect(prompt()).toContain('"found"')
+  })
+  it('does not hand out again what a told result already gave', async () => {
+    const now = survivor()
+    now.zone = { name: 'Shop', loot: 'easy', theme: 'general', attempts: 1, dark: false, spores: false, safe: false, sneakGranted: false }
+    saved().log = [{ id: 'x', title: ['Sök', 'Search'], facts: [], narrate: true, told: false, changes: [{ key: 'ammo:9mm', title: ['', ''], target: { type: 'gear', id: null } }] }]
+    await turn('🎲', `Three rounds and a comb.${block('gamestate', { found: [{ item: '9mm', count: 3 }, { item: 'Comb' }] })}`)
+    expect(survivor().ammo['9mm']).toBe(0)
+    expect(survivor().pack).toEqual(['Comb'])
+  })
+  it('lets the player add their own things without disturbing a waiting proposal', async () => {
+    await turn('I search.', `Shelves.${block('gamestate', { zone: check.zone, action: { type: 'scavenge' } })}`)
+    const res = await act({ type: 'add', item: 'Mors halsband' })
+    expect(res.body.game).toMatchObject({ untold: false, pending: { kind: 'action' }, survivor: { pack: ['Mors halsband'] } })
+    expect((await act({ type: 'add', item: '  ' })).status).toBe(422)
+  })
+
+  it('gives the player the check they asked for', async () => {
+    const [line] = checkRequest('instinct', 'lyssnar efter patrullen')
+    expect(line).toBe('🎲 Instinkt: lyssnar efter patrullen')
+    const res = await turn(line, `You hold your breath.${block('gamestate', check)}`)
+    expect(prompt()).toContain(`[PLAYER]\n${line}`)
+    expect(prompt()).toContain('Instinkt or Instinct = instinct')
+    const game = res.events.find((e) => e.game)!.game as GameView
+    expect(game.pending).toMatchObject({ kind: 'roll', roll: { skill: 'instinct' } })
+    // One roll at a time, and the result is told before the next request.
+    expect(canRequestCheck(game)).toBe(false)
+    const rolled = (await roll([8])).body.game as GameView
+    expect(canRequestCheck(rolled)).toBe(false)
+    await turn('🎲', 'Steps.')
+    expect(canRequestCheck(await view())).toBe(true)
   })
 
   it('is settled by the app, told once, and explained', async () => {

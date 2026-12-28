@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import {
-  Search, X, Plus, MapPin, Users, ScrollText,
+  Search, X, SlidersHorizontal, Plus, MapPin, Users, ScrollText,
   Pencil, StickyNote, Eye, Image, Loader2, Navigation, Maximize2,
   Castle, Swords, TreePine, Landmark, Waves, Shield, Church, Home,
   Mountain, Building2, Moon, Sun,
@@ -14,6 +14,10 @@ import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { generateImage } from '@/lib/api'
 import { useTr } from '@/lib/i18n'
 import { dispositionLabel, questStatusLabel } from '@/lib/labels'
+import { LinkedNotes } from '@/components/journal/LinkedNotes'
+import { nameLink } from '@/components/journal/NoteCard'
+import { useJournal } from '@/hooks/useJournal'
+import { resolveMerged } from '@/lib/npc-match'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import type { WorldLocation, LocationType, LocationStatus, Npc, Quest } from '@/types/database'
@@ -51,6 +55,8 @@ const STATUS_CONFIG: Record<LocationStatus, { color: string; dot: string; label:
 const TYPE_FILTERS: (LocationType | 'all')[] = ['all', 'city', 'dungeon', 'forest', 'ruin', 'fort', 'temple', 'village', 'sea']
 const STATUS_FILTERS: (LocationStatus | 'all')[] = ['all', 'visited', 'known', 'undiscovered', 'completed']
 
+const chip = (on: boolean) => `min-h-10 rounded-md border px-3 text-sm focus-ring ${on ? 'border-gold text-parchment' : 'border-navy text-stone hover:text-parchment'}`
+
 function isDayTime(hour: number): boolean {
   return hour >= 6 && hour < 20
 }
@@ -62,6 +68,8 @@ export function LocationList({ campaignId, sessionId, newSince }: Props) {
   const { rows } = useRealtimeTable<WorldLocation>({ table: 'world_locations', campaignId })
   const { rows: npcs } = useRealtimeTable<Npc>({ table: 'npcs', campaignId })
   const { rows: quests } = useRealtimeTable<Quest>({ table: 'quests', campaignId })
+  const [showFilters, setShowFilters] = useState(false)
+  const activeFilters = Number(filterType !== 'all') + Number(filterStatus !== 'all')
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ name: '', type: 'city' as LocationType, description: '' })
   const [generatingImage, setGeneratingImage] = useState<string | null>(null)
@@ -85,15 +93,16 @@ export function LocationList({ campaignId, sessionId, newSince }: Props) {
     return [...result].sort((a, b) => {
       if (a.id === currentLocationId) return -1
       if (b.id === currentLocationId) return 1
-      const statusOrder: Record<LocationStatus, number> = { visited: 0, known: 1, undiscovered: 2, completed: 3 }
-      return (statusOrder[a.status] ?? 4) - (statusOrder[b.status] ?? 4)
+      // Then the places visited most recently, before those only heard of.
+      const been = (l: WorldLocation) => Number(l.status === 'visited' || l.status === 'completed')
+      return been(b) - been(a) || b.updated_at.localeCompare(a.updated_at)
     })
   }, [locations, search, filterType, filterStatus, fuse, currentLocationId])
 
   const selectedLocation = selectedLocationId ? locations.find((l) => l.id === selectedLocationId) : null
 
   function getNpcsAtLocation(loc: WorldLocation): Npc[] {
-    return npcs.filter((n) => n.location_id === loc.id || loc.npcs.includes(n.id))
+    return npcs.filter((n) => !n.merged_into && (n.location_id === loc.id || loc.npcs.some((id) => id === n.id || npcs.some((m) => m.id === id && resolveMerged(m, npcs).id === n.id))))
   }
 
   function getQuestsAtLocation(loc: WorldLocation): Quest[] {
@@ -222,41 +231,23 @@ export function LocationList({ campaignId, sessionId, newSince }: Props) {
           </div>
         )}
 
-        {/* Type filter chips */}
         {locations.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {TYPE_FILTERS.map((t) => (
-              <button
-                key={t}
-                onClick={() => setFilterType(t)}
-                className={`rounded-lg px-2 py-1 text-xs font-medium uppercase tracking-wider transition-colors ${
-                  filterType === t
-                    ? 'bg-navy text-parchment'
-                    : 'text-gray-600 hover:text-gray-400'
-                }`}
-              >
-                {t === 'all' ? tr('Alla', 'All') : tr(...TYPE_CONFIG[t].label)}
-              </button>
-            ))}
-          </div>
+          <button onClick={() => setShowFilters(!showFilters)} aria-expanded={showFilters} className={`inline-flex min-h-10 items-center gap-2 self-start rounded-md border px-3 text-sm focus-ring ${activeFilters ? 'border-gold text-parchment' : 'border-navy text-stone hover:text-parchment'}`}>
+            <SlidersHorizontal className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />{tr('Filtrera', 'Filter')}{activeFilters > 0 && ` (${activeFilters})`}
+          </button>
         )}
-
-        {/* Status filter chips */}
-        {locations.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {STATUS_FILTERS.map((s) => (
-              <button
-                key={s}
-                onClick={() => setFilterStatus(s)}
-                className={`rounded-lg px-2 py-1 text-xs font-medium uppercase tracking-wider transition-colors ${
-                  filterStatus === s
-                    ? 'bg-navy text-parchment'
-                    : 'text-gray-600 hover:text-gray-400'
-                }`}
-              >
-                {s === 'all' ? tr('Alla kända', 'All known') : tr(...STATUS_CONFIG[s].label)}
-              </button>
-            ))}
+        {showFilters && locations.length > 0 && (
+          <div className="space-y-3">
+            <div role="group" aria-label={tr('Sort', 'Type')} className="flex flex-wrap gap-1.5">
+              {TYPE_FILTERS.map((x) => (
+                <button key={x} aria-pressed={filterType === x} onClick={() => setFilterType(x)} className={chip(filterType === x)}>{x === 'all' ? tr('Alla', 'All') : tr(...TYPE_CONFIG[x].label)}</button>
+              ))}
+            </div>
+            <div role="group" aria-label={tr('Status', 'Status')} className="flex flex-wrap gap-1.5">
+              {STATUS_FILTERS.map((x) => (
+                <button key={x} aria-pressed={filterStatus === x} onClick={() => setFilterStatus(x)} className={chip(filterStatus === x)}>{x === 'all' ? tr('Alla kända', 'All known') : tr(...STATUS_CONFIG[x].label)}</button>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -348,7 +339,7 @@ function LocationCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className={`h-2 w-2 shrink-0 rounded-full ${statusConf.dot}`} />
-            <span className="font-medium text-parchment truncate">{location.name}</span>
+            <span className="min-w-0 font-medium text-parchment [overflow-wrap:anywhere]">{location.name}</span>
             {isCurrent && (
               <span className="shrink-0 rounded bg-gold/20 px-1.5 py-0.5 text-xs font-medium text-gold">
                 {tr('Här', 'Here')}
@@ -424,6 +415,7 @@ function LocationDetail({
   onTravel: () => void
 }) {
   const tr = useTr()
+  const { nav } = useJournal()
   const typeConf = TYPE_CONFIG[location.type] || TYPE_CONFIG.building
   const statusConf = STATUS_CONFIG[location.status] || STATUS_CONFIG.undiscovered
   const Icon = typeConf.icon
@@ -596,7 +588,7 @@ function LocationDetail({
                     {npc.name.charAt(0)}
                   </div>
                 )}
-                <span className="text-sm text-parchment truncate">{npc.name}</span>
+                <button onClick={() => nav.openTarget('npc', npc.id)} className={`${nameLink} min-h-9 min-w-0 text-base [overflow-wrap:anywhere]`}>{npc.name}</button>
                 {npc.occupation && <span className="text-xs text-gray-500 truncate">{npc.occupation}</span>}
                 <span className={`ml-auto text-xs ${
                   npc.disposition === 'friendly' ? 'text-green-400' : npc.disposition === 'hostile' ? 'text-red-400' : 'text-gray-500'
@@ -622,7 +614,7 @@ function LocationDetail({
                 <span className={`h-2 w-2 rounded-full ${
                   q.status === 'active' ? 'bg-blue-400' : q.status === 'completed' ? 'bg-green-400' : q.status === 'failed' ? 'bg-red-400' : 'bg-amber-400'
                 }`} />
-                <span className="text-sm text-parchment truncate">{q.title}</span>
+                <button onClick={() => nav.openTarget(q.priority === 'personal' ? 'goal' : 'quest', q.id)} className={`${nameLink} min-h-9 min-w-0 text-base [overflow-wrap:anywhere]`}>{q.title}</button>
                 <span className="ml-auto text-xs text-gray-500 capitalize">{questStatusLabel(q.status, tr)}</span>
               </div>
             ))}
@@ -630,11 +622,13 @@ function LocationDetail({
         </div>
       )}
 
+      <LinkedNotes locationId={location.id} />
+
       {/* Notes */}
       <div>
         <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-1.5 flex items-center gap-1">
           <StickyNote className="h-3 w-3" />
-          {tr('Anteckningar', 'Notes')}
+          {tr('Korta noteringar om platsen', 'Short notes on the place')}
         </h4>
         {(location.notes || []).length > 0 && (
           <div className="space-y-1 mb-2">

@@ -1,13 +1,31 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { Dices, Loader2, Volume2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Markdown } from '@/components/chat/Markdown'
+import { ChangesList } from '@/components/journal/ChangesList'
+import { MessageMenu } from '@/components/journal/MessageMenu'
 import type { LogEntry } from '@/games/last-standing/view'
 import { useTr } from '@/lib/i18n'
+import type { Source } from '@/lib/journal'
 import { parseDiceDisplay } from '@/lib/narrative'
+import { quotable, showSource, type Shown } from '@/lib/passage'
 import type { PlayMessage } from '@/hooks/usePlaySession'
 
+/** Where the player was reading: a message and how far into it. Null means at the end. */
+export type ReadingPosition = { messageId: string; offset: number } | null
+export interface StoryHandle {
+  position: () => ReadingPosition
+  restore: (position: ReadingPosition) => void
+  /** Null when the message is not here. */
+  show: (source: Source) => Shown | null
+}
+
 interface Props {
+  ref?: Ref<StoryHandle>
+  sessionId: string | null
+  /** Where to begin when the page opens. */
+  startAt: ReadingPosition
+  onPosition: (position: ReadingPosition) => void
   messages: PlayMessage[]
   streaming: boolean
   characterName: string | null
@@ -18,23 +36,60 @@ interface Props {
   onRetry: () => void
 }
 
-export function NarrativePanel({ messages, streaming, characterName, speechEnabled, onSpeak, waitingForLateReply, unanswered, onRetry }: Props) {
+const nearEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 80
+
+export function NarrativePanel({ ref, sessionId, startAt, onPosition, messages, streaming, characterName, speechEnabled, onSpeak, waitingForLateReply, unanswered, onRetry }: Props) {
   const tr = useTr()
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const count = useRef(0)
 
+  const position = useCallback((): ReadingPosition => {
+    const el = scroller.current
+    if (!el || atBottom.current) return null
+    const top = el.getBoundingClientRect().top
+    for (const item of el.querySelectorAll<HTMLElement>('[data-item]')) {
+      const box = item.getBoundingClientRect()
+      if (box.bottom > top) return { messageId: item.dataset.item!, offset: Math.round(top - box.top) }
+    }
+    return null
+  }, [])
+  const restore = useCallback((to: ReadingPosition) => {
+    const el = scroller.current
+    if (!el) return
+    const item = to && el.querySelector<HTMLElement>(`[data-item="${CSS.escape(to.messageId)}"]`)
+    if (to && item) el.scrollTop += item.getBoundingClientRect().top - el.getBoundingClientRect().top + to.offset
+    else el.scrollTop = el.scrollHeight
+  }, [])
+  useImperativeHandle(ref, () => ({
+    position, restore,
+    show: (source) => {
+      const root = scroller.current?.querySelector<HTMLElement>(`[data-quotable][data-message="${CSS.escape(source.messageId ?? '')}"]`)
+      return root ? showSource(root, source) : null
+    },
+  }), [position, restore])
+  const report = useRef(onPosition)
+  useEffect(() => { report.current = onPosition })
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+
   // A new message scrolls into view. Streaming text does not move the page, so
   // the player can read at their own pace.
   useEffect(() => {
     const el = scroller.current
-    if (!el || messages.length === count.current) return
+    if (!el) return
+    if (messages.length === count.current) {
+      // A reply that grew past the edge: the reader is at its start, not at the end.
+      atBottom.current = nearEnd(el)
+      return
+    }
     const firstPaint = count.current === 0
     count.current = messages.length
-    if (messages[messages.length - 1]?.role === 'user' || firstPaint || atBottom.current) {
+    if (firstPaint && startAt) restore(startAt)
+    else if (messages[messages.length - 1]?.role === 'user' || firstPaint || atBottom.current) {
       el.scrollTo({ top: el.scrollHeight, behavior: firstPaint ? 'auto' : 'smooth' })
     }
-  }, [messages])
+  }, [messages, startAt, restore])
 
   // Keep the latest line visible when the keyboard or a panel changes the size.
   useEffect(() => {
@@ -48,14 +103,18 @@ export function NarrativePanel({ messages, streaming, characterName, speechEnabl
   }, [])
 
   const last = messages[messages.length - 1]
+  const source = (message: PlayMessage) => (message.saved && sessionId ? quotable({ kind: 'message', sessionId, messageId: message.id }) : {})
 
   return (
     <div
       ref={scroller}
       onScroll={(e) => {
         const el = e.currentTarget
-        atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+        atBottom.current = nearEnd(el)
+        clearTimeout(timer.current)
+        timer.current = setTimeout(() => report.current(position()), 300)
       }}
+      data-scroller
       tabIndex={0}
       className="flex-1 overflow-y-auto overscroll-contain px-5 py-6 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-gold/50 md:px-10 md:py-8"
       role="log"
@@ -67,18 +126,22 @@ export function NarrativePanel({ messages, streaming, characterName, speechEnabl
           if (message.role === 'assistant') {
             const isStreaming = streaming && message === last
             return (
-              <div key={message.id} className="group relative">
-                <Markdown text={message.content} />
+              <div key={message.key ?? message.id} data-item={message.id} className="group relative">
+                <div {...(isStreaming ? {} : source(message))}><Markdown text={message.content} /></div>
                 {!!message.mechanics?.length && <Mechanics entries={message.mechanics} />}
+                {!!message.changes?.length && <ChangesList changes={message.changes} />}
+                <div className="flex flex-wrap items-start gap-x-5">
                 {speechEnabled && message.content && !isStreaming && (
                   <button
                     onClick={() => onSpeak(message.content)}
-                    className="mt-1 inline-flex items-center gap-1.5 rounded-md py-1 font-ui text-sm text-stone hover:text-gold focus-ring"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-md font-ui text-sm text-stone hover:text-gold focus-ring"
                   >
                     <Volume2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                     {tr('Läs upp', 'Read aloud')}
                   </button>
                 )}
+                {message.saved && !isStreaming && <MessageMenu messageId={message.id} latest={message === last} />}
+                </div>
               </div>
             )
           }
@@ -86,16 +149,16 @@ export function NarrativePanel({ messages, streaming, characterName, speechEnabl
           const roll = parseDiceDisplay(message.content)
           if (roll != null) {
             return (
-              <p key={message.id} className="flex items-center gap-2 font-ui text-base text-stone">
+              <p key={message.id} data-item={message.id} className="flex items-center gap-2 font-ui text-base text-stone">
                 <Dices className="h-5 w-5 text-gold" strokeWidth={1.5} aria-hidden="true" />
                 {tr('Ditt slag:', 'Your roll:')} <strong className="font-semibold text-parchment">{roll}</strong>
               </p>
             )
           }
           return (
-            <div key={message.id} className="border-l-2 border-gold/60 pl-4">
+            <div key={message.id} data-item={message.id} className="border-l-2 border-gold/60 pl-4">
               <span className="block font-ui text-sm font-semibold text-gold">{characterName || tr('Du', 'You')}</span>
-              <p className="whitespace-pre-wrap">{message.content}</p>
+              <p className="whitespace-pre-wrap" {...source(message)}>{message.content}</p>
             </div>
           )
         })}

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
+import { useJournal } from '@/hooks/useJournal'
 import { say } from '@/lib/errors'
 import { useTr } from '@/lib/i18n'
+import { dispositionLabel } from '@/lib/labels'
 import { findPossibleDuplicates, resolveMerged } from '@/lib/npc-match'
 import { supabase } from '@/lib/supabase'
 import type { Npc, NpcReview } from '@/types/database'
@@ -121,14 +123,35 @@ export function NpcReviews({ campaignId, npcs, onChanged }: Props) {
       {duplicates.map(([a, b]) => (
         <div key={`${a.id}:${b.id}`}>
           <p className="text-base text-parchment">
-            {tr(`Är ${describe(a)} och ${describe(b)} samma person?`, `Are ${describe(a)} and ${describe(b)} the same person?`)}
+            {tr(`Är ${a.name} och ${b.name} samma person?`, `Are ${a.name} and ${b.name} the same person?`)}
           </p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">{[a, b].map((n) => <Card key={n.id} npc={n} />)}</div>
+          <p className="mt-2 text-sm text-stone">{tr('Om du slår ihop dem visas de som en person. Minnen, anteckningar och uppdrag från båda finns kvar, och du kan dela på dem igen.', 'If you merge them they are shown as one person. Memories, notes and quests from both are kept, and you can separate them again.')}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => void samePerson(a, b)}>{tr('Samma person', 'Same person')}</Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void differentPeople(a, b)}>{tr('Olika personer', 'Different people')}</Button>
+            <Button size="sm" variant="outline" className="h-10" disabled={busy} onClick={() => void samePerson(a, b)}>{tr('Slå ihop', 'Merge')}</Button>
+            <Button size="sm" variant="ghost" className="h-10" disabled={busy} onClick={() => void differentPeople(a, b)}>{tr('Olika personer', 'Different people')}</Button>
           </div>
         </div>
       ))}
     </section>
+  )
+}
+
+/** What is known about one of the two, to compare. Unknown things are left out. */
+function Card({ npc }: { npc: Npc }) {
+  const tr = useTr()
+  const { entries, quests, places } = useJournal()
+  const place = places.find((p) => p.id === npc.location_id)?.name ?? npc.location
+  const notes = entries.filter((e) => e.speaker_npc_id === npc.id || e.npc_ids.includes(npc.id)).length
+  const facts = [npc.race, npc.occupation, place, dispositionLabel(npc.disposition, tr), npc.is_alive === false && tr('Död', 'Dead')].filter(Boolean)
+  const linked = quests.filter((q) => q.source_npc_id === npc.id)
+  return (
+    <div className="min-w-0 rounded-md border border-navy p-3 [overflow-wrap:anywhere]">
+      <p className="font-display text-lg leading-snug text-parchment">{npc.name}</p>
+      <p className="text-sm text-stone">{facts.join(' · ')}</p>
+      {npc.description && <p className="mt-1 font-body text-base leading-snug text-parchment-dark">{npc.description}</p>}
+      {linked.length > 0 && <p className="mt-1 text-sm text-stone">{tr('Uppdrag', 'Quests')}: {linked.map((q) => q.title).join(', ')}</p>}
+      {notes > 0 && <p className="mt-1 text-sm text-stone">{tr('Dina anteckningar', 'Your notes')}: {notes}</p>}
+    </div>
   )
 }

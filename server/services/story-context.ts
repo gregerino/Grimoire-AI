@@ -10,6 +10,7 @@ import { supabaseAdmin } from '../lib/supabase-admin'
 import type { StoryLanguage } from '../prompts/shared'
 import type { GameRow } from './game-state'
 import { searchLibrary } from './library'
+import { sharedNotesBlock } from './journal'
 import { loadNpcMemories, loadNpcs, npcPromptBlock } from './npc-memory'
 import { loadSessionTalk } from './scene-memory'
 import { loadThreads, threadPromptBlock } from './story-threads'
@@ -103,6 +104,7 @@ export async function buildStoryRequest(input: {
   // "🎲 14" says nothing on its own, so the search also gets the end of the scene.
   const excerpts = await searchLibrary(message.length > 80 ? message : `${lastReply.slice(-300)}\n${message}`, campaign, game, budget.excerpts, input.context)
 
+  const notes = await sharedNotesBlock(campaign.id, input.context.userId, recent.slice(-4000))
   const day = campaign.world_day ?? 1
   const names = new Map(npcs.map((n) => [n.id, n.name]))
   const chosen = chooseMemories((memories.data ?? []) as { content: string }[], recent.slice(-4000), budget.memories)
@@ -143,6 +145,7 @@ export async function buildStoryRequest(input: {
   }
   add('opening', opening && `[WHERE THE STORY LEFT OFF: continue from here, do not introduce the character or the campaign again]\n${opening}\n[END]`)
   add('people', npcPromptBlock(npcs, npcMemories, { locationId: campaign.current_location_id ?? null, recentText: recent.slice(-6000) }, budget.people))
+  add('notes', notes)
   for (let n = chosen.length; n > 0; n = Math.floor(n / 2)) {
     if (add('memories', `[CAMPAIGN MEMORY: earlier events]\n${chosen.slice(-n).join('\n')}\n[END CAMPAIGN MEMORY]`)) break
   }
@@ -150,7 +153,7 @@ export async function buildStoryRequest(input: {
   for (let n = excerpts.length; n > 0; n--) if (add('excerpts', `${open}\n${excerpts.slice(0, n).join('\n\n---\n\n')}\n${close}`)) break
   const extra = (key: string) => optional.find((o) => o.key === key)?.text ?? ''
 
-  const now = [extra('excerpts'), extra('memories'), extra('people'), extra('opening'), ...must, `[PLAYER]\n${message}`].filter(Boolean).join('\n\n')
+  const now = [extra('excerpts'), extra('memories'), extra('people'), extra('notes'), extra('opening'), ...must, `[PLAYER]\n${message}`].filter(Boolean).join('\n\n')
   // Providers want the talk to begin with the player and to alternate.
   const messages: Talk[] = []
   for (const h of talkKept) {

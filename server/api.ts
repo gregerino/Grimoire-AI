@@ -19,6 +19,7 @@ import { rulebookRoutes } from './routes/rulebook'
 import { sidekickRoutes } from './routes/sidekick'
 import { storyRoutes } from './routes/story'
 import { gameRoutes } from './routes/game'
+import { journalRoutes } from './routes/journal'
 import { aiRoutes } from './routes/ai'
 
 /** Everything under /api, shared by the local server and Vercel. */
@@ -51,4 +52,5 @@ api.use('/rulebook', rulebookRoutes)
 api.use('/sidekick', sidekickRoutes)
 api.use('/story', storyRoutes)
 api.use('/game', gameRoutes)
+api.use('/journal', journalRoutes)
 api.use('/ai', aiRoutes)

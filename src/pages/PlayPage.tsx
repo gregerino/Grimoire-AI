@@ -1,11 +1,10 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Loader2, X } from 'lucide-react'
 import { AudioMixer } from '@/components/audio/AudioMixer'
 import { GoalsTab } from '@/components/campaign/tabs/GoalsTab'
 import { InventoryTab } from '@/components/campaign/tabs/InventoryTab'
 import { MemoryTab } from '@/components/campaign/tabs/MemoryTab'
-import { NotesTab } from '@/components/campaign/tabs/NotesTab'
 import { NpcTab } from '@/components/campaign/tabs/NpcTab'
 import { QuestTab } from '@/components/campaign/tabs/QuestTab'
 import { SidekickTab } from '@/components/campaign/tabs/SidekickTab'
@@ -13,6 +12,13 @@ import { CharacterImage } from '@/components/character/CharacterImage'
 import { CharacterPanel } from '@/components/character/CharacterPanel'
 import { GameStatePanel } from '@/components/chat/GameStatePanel'
 import { CombatTracker } from '@/components/combat/CombatTracker'
+import { JournalToast } from '@/components/journal/JournalToast'
+import { NoteEditor } from '@/components/journal/NoteEditor'
+import { NotesView } from '@/components/journal/NotesView'
+import { NowStrip } from '@/components/journal/NowStrip'
+import { NowView } from '@/components/journal/NowView'
+import { SearchDialog } from '@/components/journal/SearchDialog'
+import { SelectionMenu } from '@/components/journal/SelectionMenu'
 import { LootReveal } from '@/components/loot/LootReveal'
 import { PdfLibrary } from '@/components/pdf/PdfLibrary'
 import { AreaNav } from '@/components/play/AreaNav'
@@ -20,11 +26,12 @@ import { AreaPanel } from '@/components/play/AreaPanel'
 import { areasOf, firstTab, type AreaId, type OpenPanel } from '@/components/play/areas'
 import { CombatStartNotice } from '@/components/play/GameOverlays'
 import { GameSettings } from '@/components/play/GameSettings'
-import { NarrativePanel } from '@/components/play/NarrativePanel'
+import { NarrativePanel, type ReadingPosition, type StoryHandle } from '@/components/play/NarrativePanel'
 import { PlayerInput } from '@/components/play/PlayerInput'
 import { SceneHeader } from '@/components/play/SceneHeader'
 import { SceneImage } from '@/components/play/SceneImage'
 import { SceneIntro } from '@/components/play/SceneIntro'
+import { SourceBar, type SourceResult } from '@/components/play/SourceBar'
 import { ChapterList } from '@/components/session/ChapterList'
 import { ChapterReader } from '@/components/session/ChapterReader'
 import { Button } from '@/components/ui/Button'
@@ -37,12 +44,18 @@ import type { GameView } from '@/games/last-standing/view'
 import { useDraft } from '@/hooks/useDraft'
 import { shouldTell, useGame, whatHappened } from '@/hooks/useGame'
 import { usePlaySession } from '@/hooks/usePlaySession'
+import { JournalContext, useJournalData, type JournalNav } from '@/hooks/useJournal'
+import { useLocal } from '@/hooks/useLocal'
 import { useQuietMode } from '@/hooks/useQuietMode'
 import { useSpeech } from '@/hooks/useSpeech'
 import type { SttLanguage } from '@/hooks/useSpeechRecognition'
 import { useVisibleHeight } from '@/hooks/useVisibleHeight'
 import type { GameState, RuleNote } from '@/lib/api'
 import { useTr } from '@/lib/i18n'
+import type { ChangeTarget, Source } from '@/lib/journal'
+import { readLocal, writeLocal } from '@/lib/local'
+import { chapterNumber } from '@/lib/now'
+import { clearMark } from '@/lib/passage'
 import { detectPendingRoll, diceDisplay } from '@/lib/narrative'
 import { cleanForSpeech } from '@/lib/speech-text'
 import { rememberedTheme, themeOf, usePageTheme } from '@/lib/theme'
@@ -63,7 +76,13 @@ export function PlayPage() {
 }
 
 /** Tabs that look the same in every game. */
-const SHARED_TABS = { chapters: 1, quests: 1, goals: 1, notes: 1, locations: 1, npcs: 1, game: 1, audio: 1, memory: 1, library: 1 }
+const SHARED_TABS = { now: 1, chapters: 1, quests: 1, goals: 1, notes: 1, locations: 1, npcs: 1, game: 1, audio: 1, memory: 1, library: 1 }
+
+const longAgo = (at: number) => Date.now() - at > NEW_PASS_MS
+/** After this long away the diary opens on Right now again. */
+const NEW_PASS_MS = 6 * 3_600_000
+interface TabMemory { tabs: Partial<Record<AreaId, string>>; pass: string | null; at: number }
+const isWide = () => window.matchMedia('(min-width: 48rem)').matches
 
 interface PlayProps {
   campaignId: string
@@ -74,7 +93,17 @@ interface PlayProps {
 function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const tr = useTr()
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [panel, setPanel] = useState<OpenPanel | null>(null)
+  const [searching, setSearching] = useState(false)
+  /** A passage opened from a note or a search, and whether it was found. */
+  const [opened, setOpened] = useState<{ source: Source; result: SourceResult } | null>(null)
+  const [memory, setMemory] = useLocal<TabMemory>(`${campaignId}:tabs`, { tabs: {}, pass: null, at: 0 })
+  const story = useRef<StoryHandle>(null)
+  const [returning, setReturning] = useState(false)
+  const returnTo = useRef<ReadingPosition>(null)
+  const [reading] = useState(() => readLocal<{ session: string; position: ReadingPosition } | null>(userId, `${campaignId}:reading`, null))
   const [focusNpcId, setFocusNpcId] = useState<string | null>(null)
   const [goalDraft, setGoalDraft] = useState<string | null>(null)
   const [input, setInput] = useDraft(`${campaignId}:say`)
@@ -216,17 +245,22 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const chapterId = params.get('chapter')
   const chapters = play.sessions.filter((s) => s.ended_at)
   const chapterIndex = chapters.findIndex((s) => s.id === chapterId)
-  const chapter = chapterIndex >= 0 ? chapters[chapterIndex] : null
+  const chapter = play.sessions.find((s) => s.id === chapterId && s.id !== play.session?.id) ?? null
 
   const openChapter = useCallback((sessionId: string) => {
+    setOpened(null)
     setParams({ chapter: sessionId })
-    if (!window.matchMedia('(min-width: 48rem)').matches) setPanel(null)
+    if (!isWide()) setPanel(null)
   }, [setParams])
-  const closeChapter = useCallback(() => setParams({}), [setParams])
+  const closeChapter = useCallback(() => { clearMark(); setOpened(null); setParams({}) }, [setParams])
 
+  const showPanel = (next: OpenPanel) => {
+    setPanel(next)
+    setMemory((m) => ({ ...m, tabs: { ...m.tabs, [next.area]: next.tab } }))
+  }
   const openPanel = (next: OpenPanel) => {
     opener.current = document.activeElement as HTMLElement | null
-    setPanel(next)
+    showPanel(next)
   }
   const closePanel = useCallback(() => {
     setPanel(null)
@@ -235,7 +269,15 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     // Back to the word or button that opened the panel.
     requestAnimationFrame(() => opener.current?.isConnected && opener.current.focus())
   }, [])
-  const toggleArea = (area: AreaId) => (panel?.area === area ? closePanel() : openPanel(firstTab(areas, area)))
+  /** The tab used last. The diary begins with Right now once per play session. */
+  const openArea = (area: AreaId) => {
+    const pass = play.session?.id ?? null
+    const fresh = area === 'diary' && (memory.pass !== pass || longAgo(memory.at))
+    if (area === 'diary') setMemory((m) => ({ ...m, pass, at: Date.now() }))
+    const last = memory.tabs[area]
+    openPanel(!fresh && last && last in areas[area].tabs ? { area, tab: last } : firstTab(areas, area))
+  }
+  const toggleArea = (area: AreaId) => (panel?.area === area ? closePanel() : openArea(area))
 
   const openNpc = (npcId: string) => {
     openPanel({ area: 'world', tab: 'npcs' })
@@ -245,6 +287,80 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     useWorldStore.getState().setSelectedLocationId(locationId)
     openPanel({ area: 'world', tab: 'locations' })
   }
+
+  // --- The journal ---
+  const openSource = (source: Source) => {
+    if (!opened) returnTo.current = story.current?.position() ?? null
+    if (!isWide()) setPanel(null)
+    const inScene = source.sessionId === play.session?.id
+    const known = play.sessions.some((s) => s.id === source.sessionId)
+    setOpened({ source, result: inScene || known ? null : 'gone' })
+    if (inScene) {
+      if (chapterId) setParams({})
+      // Once the panel has made room and the scene is in view again.
+      requestAnimationFrame(() => requestAnimationFrame(() => setOpened({ source, result: story.current?.show(source) ?? 'gone' })))
+    } else if (known) setParams({ chapter: source.sessionId })
+  }
+  const backToScene = () => {
+    clearMark()
+    setOpened(null)
+    if (chapterId) setParams({})
+    setReturning(true)
+  }
+  // The scene can only take focus once the chapter above it is gone.
+  useEffect(() => {
+    if (!returning || chapterId) return
+    setReturning(false)
+    story.current?.restore(returnTo.current)
+    if (window.matchMedia('(pointer: fine)').matches) document.getElementById('say')?.focus({ preventScroll: true })
+  }, [returning, chapterId])
+  const openTarget = (type: ChangeTarget, id: string | null) => {
+    const own = (focus: string): OpenPanel => ({ area: 'character', tab: 'survivor', focus })
+    switch (type) {
+      case 'npc': return id ? openNpc(id) : openPanel({ area: 'world', tab: 'npcs' })
+      case 'location': return id ? openLocation(id) : openPanel({ area: 'world', tab: 'locations' })
+      case 'quest': return openPanel({ area: 'diary', tab: 'quests', focus: id })
+      case 'goal': return openPanel({ area: 'diary', tab: 'goals', focus: id })
+      case 'faction': return openPanel({ area: 'world', tab: ui ? 'npcs' : 'factions' })
+      case 'health': return openPanel(ui ? own('health') : { area: 'character', tab: 'status' })
+      case 'supplies': return openPanel(ui ? own('supplies') : { area: 'character', tab: 'inventory' })
+      case 'item': case 'gear': case 'money': return openPanel(ui ? own('gear') : { area: 'character', tab: 'inventory' })
+      case 'character': return openPanel({ area: 'character', tab: ui ? 'profile' : 'sheet' })
+      default: return openPanel({ area: 'diary', tab: 'now' })
+    }
+  }
+  const nav: JournalNav = {
+    openTarget, openSource,
+    addGoal: (title) => { setGoalDraft(title); openPanel({ area: 'diary', tab: 'goals' }) },
+    openNotes: () => openPanel({ area: 'diary', tab: 'notes' in areas.diary.tabs ? 'notes' : 'goals' }),
+  }
+  const journal = useJournalData({ campaignId, campaign, sessions: play.sessions, sessionId: play.session?.id ?? null, started: !!moment && moment.kind !== 'new', nav })
+
+  const { refresh: refreshJournal } = journal
+  const wasStreaming = useRef(false)
+  useEffect(() => {
+    if (wasStreaming.current && !streaming) void refreshJournal()
+    wasStreaming.current = streaming
+  }, [streaming, refreshJournal])
+
+  // A source opened from the campaign page.
+  const wanted = location.state as { source?: Source; location?: string } | null
+  const openWanted = useRef<(w: { source?: Source; location?: string }) => void>(() => {})
+  useEffect(() => { openWanted.current = (w) => (w.source ? openSource(w.source) : w.location && openLocation(w.location)) })
+  useEffect(() => {
+    if (!(wanted?.source || wanted?.location) || play.loading) return
+    // Leaves nothing behind that would open it again on a reload.
+    navigate('.', { replace: true, state: null })
+    openWanted.current(wanted)
+  }, [wanted, play.loading, navigate])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearching(true) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const endSession = async (read: boolean) => {
     const ended = await play.end()
@@ -271,7 +387,11 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     )
   }
 
+  const part = (tab: string) => ui && playProps && <Suspense fallback={null}><ui.Panel {...playProps} tab={tab} focus={panel?.focus} /></Suspense>
+  const latestReply = messages.findLast((m) => m.role === 'assistant')?.id ?? null
+
   return (
+    <JournalContext value={journal}>
     <div className="flex h-[var(--app-height,100dvh)] flex-col overflow-hidden">
       <SceneHeader
         showHealth={!ui}
@@ -281,6 +401,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
         ending={play.ending}
         onEnd={() => void endSession(true)}
         onOpenHealth={() => openPanel({ area: 'character', tab: 'status' })}
+        onSearch={() => setSearching(true)}
         onOpenAudio={() => openPanel({ area: 'settings', tab: 'audio' })}
         speech={{
           enabled: speechEnabled, speaking, paused, pause, resume, stop,
@@ -288,29 +409,33 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
         }}
       />
 
-      {ui && game && <Suspense fallback={null}><ui.Status game={game} onOpen={() => openPanel(firstTab(areas, 'character'))} /></Suspense>}
+      {ui && game && <Suspense fallback={null}><ui.Status game={game} onOpen={(focus) => openPanel({ area: 'character', tab: 'survivor', focus })} /></Suspense>}
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <AreaNav areas={areas} inCombat={ui ? !!game?.survivor.encounter : inCombat} active={panel?.area ?? null} onSelect={toggleArea} />
+        <AreaNav areas={areas} unseen={journal.unseen.reduce((n, t) => n + t.changes.length, 0)} inCombat={ui ? !!game?.survivor.encounter : inCombat} active={panel?.area ?? null} onSelect={toggleArea} />
 
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          {chapter && campaign ? (
+          {opened && <SourceBar result={opened.result} onBack={backToScene} />}
+          {chapter && campaign && (
             <ChapterReader
               key={chapter.id}
               campaign={campaign}
               session={chapter}
-              number={chapters.length - chapterIndex}
+              number={chapterNumber(play.sessions, chapter.id)}
+              source={opened?.source.sessionId === chapter.id ? opened.source : null}
+              onSourceShown={(result) => setOpened((now) => now && { ...now, result })}
               onClose={closeChapter}
-              onPrevious={chapters[chapterIndex + 1] ? () => openChapter(chapters[chapterIndex + 1].id) : undefined}
+              onPrevious={chapterIndex >= 0 && chapters[chapterIndex + 1] ? () => openChapter(chapters[chapterIndex + 1].id) : undefined}
               onNext={chapterIndex > 0 ? () => openChapter(chapters[chapterIndex - 1].id) : undefined}
               onOpenNpc={openNpc}
               onOpenLocation={openLocation}
               onOpenChapter={openChapter}
-              onAddGoal={(text) => { setGoalDraft(text); openPanel({ area: 'diary', tab: 'goals' }) }}
+              onAddGoal={nav.addGoal}
               onSpeak={speechEnabled ? speakNow : undefined}
             />
-          ) : (
-            <>
+          )}
+          {/* Kept in place under a chapter, so the draft, the cursor and the reading position are untouched. */}
+          <div className={`flex min-h-0 flex-col ${chapter ? 'invisible absolute inset-0 -z-10' : 'relative flex-1'}`}>
               {campaign && (
                 <SceneImage
                   campaign={campaign}
@@ -332,6 +457,10 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                   </div>
                 ) : messages.length > 0 ? (
                   <NarrativePanel
+                    ref={story}
+                    sessionId={play.session?.id ?? null}
+                    startAt={reading && reading.session === play.session?.id ? reading.position : null}
+                    onPosition={(position) => { if (play.session && !opened) writeLocal(userId, `${campaignId}:reading`, position && { session: play.session.id, position }) }}
                     messages={messages}
                     streaming={streaming}
                     characterName={campaign.character_name}
@@ -369,9 +498,16 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                 )}
                 {ui && playProps && <Suspense fallback={null}><ui.Tray {...playProps} /></Suspense>}
 
+                {campaign && moment && <NowStrip onOpen={() => openPanel({ area: 'diary', tab: 'now' })} />}
                 {campaign && moment && (
                   <PlayerInput
+                    onNote={journal.status === 'ready' || journal.status === 'loading' ? () => journal.compose() : undefined}
                     manualRoll={!ui}
+                    rollRequest={ui && game && ui.canRequestCheck(game) ? (close) => (
+                      <Suspense fallback={null}>
+                        <ui.CheckRequest busy={rules.busy || streaming || play.ending} ask={(text) => void send(text).then((sent) => { if (sent) close() })} />
+                      </Suspense>
+                    ) : undefined}
                     input={input}
                     onInputChange={setInput}
                     onSend={() => void say()}
@@ -386,26 +522,29 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                   />
                 )}
               </div>
-            </>
-          )}
+          </div>
         </main>
 
         {panel && campaign && (
-          <AreaPanel areas={areas} panel={panel} onChange={(next) => { setFocusNpcId(null); setGoalDraft(null); setPanel(next) }} onClose={closePanel}>
-            {ui && playProps && !(panel.tab in SHARED_TABS) && <Suspense fallback={null}><ui.Panel {...playProps} tab={panel.tab} /></Suspense>}
+          <AreaPanel areas={areas} panel={panel} onChange={(next) => { setFocusNpcId(null); setGoalDraft(null); showPanel(next) }} onClose={closePanel}>
             {(panel.tab === 'sheet' || panel.tab === 'survivor') && <CharacterImage key={campaignId} campaignId={campaignId} name={campaign.character_name} />}
+            {!(panel.tab in SHARED_TABS) && part(panel.tab)}
             {panel.tab === 'sheet' && <CharacterPanel campaignId={campaignId} />}
             {panel.tab === 'inventory' && <InventoryTab campaignId={campaignId} />}
             {panel.tab === 'companions' && <SidekickTab campaignId={campaignId} partyLevel={campaign.character_level} />}
             {panel.tab === 'status' && <GameStatePanel campaign={campaign} />}
 
+            {panel.tab === 'now' && <NowView>{part('now')}</NowView>}
             {panel.tab === 'chapters' && <ChapterList sessions={play.sessions} currentId={chapterId} onRead={openChapter} />}
-            {panel.tab === 'quests' && <QuestTab campaignId={campaignId} />}
-            {panel.tab === 'goals' && <GoalsTab key={goalDraft} campaignId={campaignId} draft={goalDraft} />}
-            {panel.tab === 'notes' && <NotesTab campaignId={campaignId} compact />}
+            {panel.tab === 'chapters' && part('log')}
+            {panel.tab === 'quests' && <QuestTab focusId={panel.focus} />}
+            {panel.tab === 'goals' && <GoalsTab key={goalDraft} campaignId={campaignId} draft={goalDraft} focusId={panel.focus} />}
+            {panel.tab === 'goals' && part('goals')}
+            {(panel.tab === 'notes' || (ui && panel.tab === 'goals')) && <NotesView />}
 
             {panel.tab === 'locations' && <LocationList campaignId={campaignId} sessionId={play.session?.id ?? null} newSince={play.sessions[0]?.started_at ?? null} />}
             {panel.tab === 'npcs' && <NpcTab key={focusNpcId} campaignId={campaignId} focusId={focusNpcId} onOpenChapter={openChapter} />}
+            {panel.tab === 'npcs' && part('world')}
             {panel.tab === 'factions' && <ReputationPanel campaignId={campaignId} />}
 
             {panel.tab === 'tracker' && <CombatTracker />}
@@ -425,6 +564,11 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
           </AreaPanel>
         )}
       </div>
+      <SelectionMenu latestMessageId={latestReply} />
+      <NoteEditor />
+      <JournalToast />
+      {searching && <SearchDialog onClose={() => setSearching(false)} />}
     </div>
+    </JournalContext>
   )
 }

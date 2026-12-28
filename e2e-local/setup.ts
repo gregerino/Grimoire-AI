@@ -9,9 +9,10 @@ export type Tables = Record<string, Row[]>
 interface State { tables: Tables; writes: { method: string; table: string }[]; modelCalls: { url: string; system: string }[] }
 
 const post = (path: string, body: unknown) => fetch(MOCK + path, { method: 'POST', body: JSON.stringify(body) })
-export const reset = (tables: Tables, migrated = true, images = true) => post('/control/reset', { tables, migrated, images })
+export const reset = (tables: Tables, migrated = true, journal = true, images = true) => post('/control/reset', { tables, migrated, journal, images })
 /** Every request for these tables fails until the list is emptied. */
 export const breakTables = (...tables: string[]) => post('/control/break', { tables })
+export const removeRow = (table: string, id: string) => post('/control/remove', { table, id })
 export const reply = (text: string, state?: object) =>
   post('/control/reply', { text: state ? `${text}\n\`\`\`gamestate\n${JSON.stringify(state)}\n\`\`\`` : text })
 export const delayReplies = (ms: number) => post('/control/delay', { ms })

@@ -2,14 +2,14 @@ import { isMotif, MOTIF_POSITION, motifFile, type Motif } from '@/games/last-sta
 import { gameOrNull } from '@/games/registry'
 import { supabase } from '@/lib/supabase'
 import { resolveMoment, type LatestMessage, type Moment, type MomentPlace } from '@/lib/moment'
-import type { Campaign, Session, WorldLocation } from '@/types/database'
+import type { Campaign, Quest, Session, WorldLocation } from '@/types/database'
 
 /**
  * Loads what resolveMoment needs for one campaign. Read-only: it uses saved
  * text and never creates a session, moves time or calls a model.
  */
 export async function loadMoment(campaign: Campaign): Promise<{ moment: Moment; sessions: Session[] }> {
-  const [sessions, messages, place] = await Promise.all([
+  const [sessions, messages, place, quests] = await Promise.all([
     supabase.from('sessions').select('*').eq('campaign_id', campaign.id).order('started_at', { ascending: false }),
     supabase
       .from('messages')
@@ -18,12 +18,15 @@ export async function loadMoment(campaign: Campaign): Promise<{ moment: Moment; 
       .order('created_at', { ascending: false })
       .limit(6),
     loadPlace(campaign),
+    supabase.from('quests').select('title, priority').eq('campaign_id', campaign.id).eq('status', 'active').in('priority', ['main', 'personal']).order('created_at', { ascending: false }),
   ])
   // Guessing "new campaign" after a failed request would hide the player's story.
   const error = sessions.error ?? messages.error
   if (error) throw new Error(error.message)
 
   const list = (sessions.data ?? []) as Session[]
+  // Missing quests only make the card say less.
+  const open = (quests.data ?? []) as Pick<Quest, 'title' | 'priority'>[]
   return {
     sessions: list,
     moment: resolveMoment({
@@ -31,6 +34,7 @@ export async function loadMoment(campaign: Campaign): Promise<{ moment: Moment; 
       sessions: list,
       latestMessages: (messages.data ?? []) as LatestMessage[],
       place,
+      aim: (open.find((q) => q.priority === 'main') ?? open[0])?.title ?? null,
     }),
   }
 }

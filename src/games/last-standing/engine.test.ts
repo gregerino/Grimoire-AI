@@ -36,6 +36,29 @@ class Play {
   get enemy() { return this.s.encounter!.enemies[0] }
 }
 
+describe('things picked up', () => {
+  const add = (p: Play, item: string, count?: number) => p.do({ type: 'add', item, count })
+  it('keeps an unknown thing as one backpack line, which can be left again', () => {
+    const p = add(new Play(make()), '  Persikor  på burk ', 2)
+    expect(p.s.pack).toEqual(['Persikor på burk × 2'])
+    expect(p.do({ type: 'drop', item: 'Persikor på burk × 2' }).s.pack).toEqual([])
+  })
+  it('gives known things their rules, in both languages', () => {
+    const p = new Play(make())
+    for (const [item, count] of [['Skyddsväst'], ['hunting rifle'], ['Crowbar'], ['9 mm', 5], ['Trasa', 2], ['Förbandslåda'], ['Molotov', 9], ['Tegelsten'], ['Hagelpatroner', 4], ['Shiv', 2]] as [string, number?][]) add(p, item, count)
+    expect(p.s).toMatchObject({ kits: 1, bottleBrick: 'brick', shivs: 2, pack: [], throwables: { molotov: 3 }, materials: { rag: 2 } })
+    expect([p.s.ammo['9mm'], p.s.ammo.shell]).toEqual([5, 4])
+    expect(p.s.gear).toContain('bodyArmor')
+    expect(p.s.guns.at(-1)).toMatchObject({ id: 'hunting-rifle', loaded: 0, slot: 'long' })
+    expect(p.s.melee.at(-1)).toMatchObject({ id: 'crowbar', slot: 'pack' })
+  })
+  it('refuses what cannot be carried', () => {
+    refused(() => add(new Play(make()), 'Flashlight'))
+    refused(() => add(new Play({ ...make(), pack: Array<string>(22).fill('x') }), 'Key'), 25)
+    refused(() => add(new Play({ ...make(), dead: true }), 'Key'), 86)
+  })
+})
+
 describe('skills, p. 14 and 27–32', () => {
   it('gives a citizen +1 Maintenance and Scavenging and nothing else', () => {
     expect(creationBonus({ classId: 'citizen', bio: {}, morality: null })).toEqual({ brutality: 0, aiming: 0, elusive: 0, instinct: 0, scavenging: 1, survival: 0, maintenance: 1, medicine: 0 })

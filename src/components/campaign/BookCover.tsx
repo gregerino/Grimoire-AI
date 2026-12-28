@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { gameOrNull } from '@/games/registry'
 import { characterLine, useDateFormat, useTr } from '@/lib/i18n'
+import { knownSituation } from '@/lib/moment'
 import { closingExcerpt } from '@/lib/narrative'
 import { themeOf } from '@/lib/theme'
 import type { CampaignMoment } from '@/pages/DashboardPage'
@@ -14,7 +15,7 @@ export function BookCover({ item: { campaign, moment, unknown } }: { item: Campa
     ? `${tr('Spelades', 'Played')} ${dates.ago(moment.lastPlayedAt)}`
     : unknown ? null : tr('Inte börjat', 'Not started')
   const character = characterLine(campaign, tr)
-  const stopped = moment.openQuestion ?? closingExcerpt(moment.recap, 1, 110)
+  const stopped = moment.openQuestion ?? knownSituation(moment) ?? closingExcerpt(moment.recap, 1, 110)
   const cover = (
     <span className={`relative block aspect-[3/4] overflow-hidden bg-dark-navy shadow-card ${game?.id === 'dnd' ? 'rounded-l-sm rounded-r-md' : 'rounded-sm'}`}>
       <CampaignImage campaign={campaign} src={moment.place?.imageUrl ?? null} sizes="(min-width: 64rem) 13rem, 45vw" className="h-full w-full transition-transform duration-500 group-hover:scale-[1.03]" />

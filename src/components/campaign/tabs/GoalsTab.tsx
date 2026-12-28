@@ -1,12 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { SkeletonList } from '@/components/ui/Skeleton'
-import { useRealtimeTable } from '@/hooks/useRealtimeTable'
+import { FollowButton } from '@/components/journal/FollowButton'
+import { FollowPicker } from '@/components/journal/FollowPicker'
+import { LinkedNotes } from '@/components/journal/LinkedNotes'
+import { QuestHistory } from '@/components/journal/QuestHistory'
+import { useJournal } from '@/hooks/useJournal'
+import { useLocal } from '@/hooks/useLocal'
 import { getCharacterSheet } from '@/lib/api'
 import { say } from '@/lib/errors'
-import { useDateFormat, useTr } from '@/lib/i18n'
+import { useTr } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import type { Quest } from '@/types/database'
 
@@ -14,30 +19,23 @@ interface Props {
   campaignId: string
   /** Words the player picked in the diary. Opens the form with them. */
   draft?: string | null
+  /** A goal opened from elsewhere. */
+  focusId?: string | null
 }
 
 interface Form { id: string | null; title: string; description: string }
 
 const inputClass = 'w-full rounded-md border border-navy bg-midnight px-3 py-2 text-base text-parchment placeholder-mist focus-ring'
 
-const dismissedKey = (campaignId: string) => `grimoire-goal-ideas:${campaignId}`
-const readDismissed = (campaignId: string): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(dismissedKey(campaignId)) ?? '[]')
-  } catch {
-    return []
-  }
-}
-
 /** Goals the player has set for their character. The DM can only add progress. */
-export function GoalsTab({ campaignId, draft }: Props) {
+export function GoalsTab({ campaignId, draft, focusId = null }: Props) {
   const tr = useTr()
-  const dates = useDateFormat()
-  const { rows, loading, refetch } = useRealtimeTable<Quest>({ table: 'quests', campaignId })
+  const { questTable, state } = useJournal()
+  const { rows, loading, refetch } = questTable
   const [form, setForm] = useState<Form | null>(draft != null ? { id: null, title: draft, description: '' } : null)
   const [deleting, setDeleting] = useState<Quest | null>(null)
   const [ideas, setIdeas] = useState<string[]>([])
-  const [dismissed, setDismissed] = useState(() => readDismissed(campaignId))
+  const [dismissed, setDismissed] = useLocal<string[]>(`${campaignId}:goal-ideas`, [])
   const [failed, setFailed] = useState(false)
   const goals = rows.filter((q) => q.priority === 'personal')
 
@@ -79,13 +77,12 @@ export function GoalsTab({ campaignId, draft }: Props) {
     if (deleting && (await store(supabase.from('quests').delete().eq('id', deleting.id)))) setDeleting(null)
   }
 
-  const dismiss = (idea: string) => {
-    const next = [...dismissed, idea]
-    setDismissed(next)
-    try {
-      localStorage.setItem(dismissedKey(campaignId), JSON.stringify(next))
-    } catch { /* it comes back next time */ }
-  }
+  const dismiss = (idea: string) => setDismissed((now) => [...now, idea])
+
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    if (focusId && !loading) list.current?.querySelector(`[data-goal="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'start' })
+  }, [focusId, loading])
 
   if (loading) return <SkeletonList rows={3} />
   const openIdeas = ideas.filter((idea) => !dismissed.includes(idea) && !goals.some((g) => g.description === idea || g.title === idea))
@@ -93,7 +90,7 @@ export function GoalsTab({ campaignId, draft }: Props) {
   return (
     <div className="space-y-6">
       <p className="text-base text-stone">
-        {tr('Vad vill din karaktär? Du bestämmer vad målet betyder och när det är nått.', 'What does your character want? You decide what a goal means and when it is reached.')}
+        {tr('Vad vill din karaktär? Du bestämmer vad målet betyder och när det är nått. Spelledaren kan läsa dina mål. Använd en anteckning för det du vill ha för dig själv.', 'What does your character want? You decide what a goal means and when it is reached. The game master can read your goals. Use a note for what you want to keep to yourself.')}
       </p>
       {failed && <p role="alert" className="text-blood-light">{say('saveFailed')}</p>}
 
@@ -119,34 +116,30 @@ export function GoalsTab({ campaignId, draft }: Props) {
       )}
 
       {goals.length > 0 && (
-        <ul className="divide-y divide-gold/15 border-t border-gold/15">
+        <ul ref={list} className="divide-y divide-gold/15 border-t border-gold/15">
           {goals.map((goal) => {
             const reached = goal.status === 'completed'
             return (
-              <li key={goal.id} className="py-4">
+              <li key={goal.id} data-goal={goal.id} className="scroll-mt-4 py-4">
                 <p className="font-display text-xl leading-snug text-parchment [overflow-wrap:anywhere]">{goal.title}</p>
                 {reached && <p className="flex items-center gap-1 text-sm text-forest-light"><Check className="h-4 w-4" aria-hidden="true" /> {tr('Uppnått', 'Reached')}</p>}
                 {goal.description && <p className="mt-1 font-body text-lg leading-normal text-parchment-dark">{goal.description}</p>}
-                {(goal.updates ?? []).length > 0 && (
-                  <ul className="mt-3 space-y-2 border-l border-gold/40 pl-4" aria-label={tr('Framsteg', 'Progress')}>
-                    {goal.updates.map((update, i) => (
-                      <li key={i} className="font-body text-lg leading-snug text-parchment">
-                        {update.text} <span className="font-ui text-sm text-stone">{dates.short(update.timestamp)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                {!!goal.updates?.length && <p className="mt-2 border-l border-gold/40 pl-4 font-body text-lg leading-snug text-parchment">{goal.updates.at(-1)!.text}</p>}
+                {(goal.updates ?? []).length > 1 && <QuestHistory updates={goal.updates} />}
+                {reached && state.followed?.id === goal.id && <div className="mt-2"><FollowPicker label={tr('Målet är nått. Välj vad du följer nu', 'The goal is reached. Choose what to follow now')} /></div>}
                 <div className="-ml-3 mt-2 flex flex-wrap">
-                  <Button size="sm" variant="ghost" onClick={() => setReached(goal, !reached)} icon={reached ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}>
+                  <FollowButton quest={goal} />
+                  <Button size="sm" variant="ghost" className="h-10" onClick={() => setReached(goal, !reached)} icon={reached ? <RotateCcw className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}>
                     {reached ? tr('Ta upp igen', 'Reopen') : tr('Uppnått', 'Reached')}
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setForm({ id: goal.id, title: goal.title, description: goal.description ?? '' })} icon={<Pencil className="h-4 w-4" aria-hidden="true" />}>
+                  <Button size="sm" variant="ghost" className="h-10" onClick={() => setForm({ id: goal.id, title: goal.title, description: goal.description ?? '' })} icon={<Pencil className="h-4 w-4" aria-hidden="true" />}>
                     {tr('Ändra', 'Edit')}
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setDeleting(goal)} icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}>
+                  <Button size="sm" variant="ghost" className="h-10" onClick={() => setDeleting(goal)} icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}>
                     {tr('Ta bort', 'Delete')}
                   </Button>
                 </div>
+                <LinkedNotes questId={goal.id} />
               </li>
             )
           })}
@@ -160,7 +153,7 @@ export function GoalsTab({ campaignId, draft }: Props) {
             <div key={idea}>
               <p className="font-body text-lg leading-normal text-parchment-dark">{idea}</p>
               <div className="-ml-3 flex">
-                <Button size="sm" variant="ghost" onClick={() => setForm(idea.length <= 140 ? { id: null, title: idea, description: '' } : { id: null, title: '', description: idea })}>
+                <Button size="sm" variant="ghost" className="h-10" onClick={() => setForm(idea.length <= 140 ? { id: null, title: idea, description: '' } : { id: null, title: '', description: idea })}>
                   {tr('Gör till mål', 'Make it a goal')}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => dismiss(idea)}>{tr('Inte nu', 'Not now')}</Button>

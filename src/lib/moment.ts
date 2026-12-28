@@ -28,6 +28,10 @@ export interface Moment {
   /** Latest diary entry that can be read. */
   diarySessionId: string | null
   recap: string | null
+  /** True when the recap was written as one, not cut from the end of a reply. */
+  written: boolean
+  /** What the player was doing: the main quest under way, or their own goal. */
+  aim: string | null
   openQuestion: string | null
   place: MomentPlace | null
   time: { day: number; hour: number } | null
@@ -39,11 +43,12 @@ export interface MomentInput {
   /** Newest first. Only the latest few messages are needed. */
   latestMessages: LatestMessage[]
   place?: MomentPlace | null
+  aim?: string | null
 }
 
 const ms = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 0)
 
-export function resolveMoment({ campaign, sessions, latestMessages, place = null }: MomentInput): Moment {
+export function resolveMoment({ campaign, sessions, latestMessages, place = null, aim = null }: MomentInput): Moment {
   const newest = latestMessages[0] ?? null
   // Sessions that were opened but never played are not story events.
   const ended = sessions
@@ -58,9 +63,9 @@ export function resolveMoment({ campaign, sessions, latestMessages, place = null
       lastPlayedAt: null,
       resumeSessionId: null,
       diarySessionId: null,
-      recap: null,
+      recap: null, written: false,
       openQuestion: null,
-      place,
+      place, aim,
       time: null,
     }
   }
@@ -82,9 +87,9 @@ export function resolveMoment({ campaign, sessions, latestMessages, place = null
       lastPlayedAt: newest.created_at,
       resumeSessionId: newest.session_id,
       diarySessionId,
-      recap: closingExcerpt(lastReply?.content),
+      recap: closingExcerpt(lastReply?.content), written: false,
       openQuestion: null,
-      place,
+      place, aim,
       time,
     }
   }
@@ -100,9 +105,9 @@ export function resolveMoment({ campaign, sessions, latestMessages, place = null
       lastPlayedAt,
       resumeSessionId: null,
       diarySessionId: latestEnded.summary ? latestEnded.id : diarySessionId,
-      recap: latestEnded.recap || closingExcerpt(latestEnded.summary),
+      recap: latestEnded.recap || closingExcerpt(latestEnded.summary), written: !!latestEnded.recap,
       openQuestion: latestEnded.open_question || null,
-      place,
+      place, aim,
       time,
     }
   }
@@ -116,12 +121,16 @@ export function resolveMoment({ campaign, sessions, latestMessages, place = null
     lastPlayedAt,
     resumeSessionId: null,
     diarySessionId,
-    recap: closingExcerpt(lastReply?.content) ?? closingExcerpt(ended.find((s) => s.summary)?.summary),
+    recap: closingExcerpt(lastReply?.content) ?? closingExcerpt(ended.find((s) => s.summary)?.summary), written: false,
     openQuestion: null,
-    place,
+    place, aim,
     time: untouchedClock ? null : time,
   }
 }
+
+/** One line for a campaign card. A place and an aim say more than a stray closing line. */
+export const knownSituation = (m: Moment): string | null =>
+  !m.written && m.aim ? [m.place?.name, m.aim].filter(Boolean).join(' · ') : null
 
 /** Newest story event first. Campaigns that never started come last. */
 export function byLastPlayed<T extends { moment: Moment; campaign: Pick<Campaign, 'created_at'> }>(a: T, b: T): number {

@@ -4,6 +4,7 @@ import { ApiError, createSession, getCharacterSheet, getMessages, saveMessage, s
 import type { GameState, RuleNote } from '@/lib/api'
 import { toFantasyError } from '@/lib/errors'
 import { tr } from '@/lib/i18n'
+import type { Change } from '@/lib/journal'
 import type { Moment } from '@/lib/moment'
 import { loadMoment } from '@/lib/moments'
 import { cleanNarrative, toModelMessage } from '@/lib/narrative'
@@ -21,6 +22,12 @@ export interface PlayMessage {
   /** Shared by the player's line and its answer. Missing on old messages. */
   turnId?: string
   mechanics?: LogEntry[] | null
+  /** What the turn changed, from saved data. */
+  changes?: Change[] | null
+  /** False while the reply is on its way: it cannot be quoted yet. */
+  saved?: boolean
+  /** Keeps its place on the page when the reply gets its saved id. */
+  key?: string
 }
 
 interface StoredMessage extends Omit<PlayMessage, 'turnId'> {
@@ -46,7 +53,7 @@ const LATE_REPLY_MS = 60_000
 const LATE_REPLY_POLL_MS = 4_000
 
 const toMessages = (stored: StoredMessage[]): PlayMessage[] =>
-  stored.map(({ id, role, content, turn_id, mechanics }) => ({ id, role, content: role === 'assistant' ? cleanNarrative(content) : content, turnId: turn_id ?? undefined, mechanics }))
+  stored.map(({ id, role, content, turn_id, mechanics, changes }) => ({ id, role, content: role === 'assistant' ? cleanNarrative(content) : content, turnId: turn_id ?? undefined, mechanics, changes, saved: true }))
 
 /**
  * Everything about where the story is and what was said. Opening the page only
@@ -164,7 +171,8 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
     setStreaming(true)
     setSuggestions([])
     setError(null)
-    const replyId = crypto.randomUUID()
+    const key = crypto.randomUUID()
+    const change = (more: Partial<PlayMessage>) => setMessages((prev) => prev.map((m) => (m.key === key ? { ...m, ...more } : m)))
     let raw = ''
     let shown = 0
 
@@ -187,10 +195,12 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
             onStoryChunk(content.slice(shown))
             shown = content.length
           }
-          setMessages((prev) => [...prev.filter((m) => m.id !== replyId), { id: replyId, role: 'assistant', content }])
+          setMessages((prev) => [...prev.filter((m) => m.key !== key), { id: key, key, role: 'assistant', content }])
         },
         onSuggestions: setSuggestions,
-        onMechanics: (mechanics) => setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, mechanics } : m))),
+        onMechanics: (mechanics) => change({ mechanics }),
+        onSaved: (id) => change({ id, saved: true }),
+        onChanges: (changes) => change({ changes }),
         onGame: (game) => { if (alive.current) onGame(game) },
         onRuleNote: (note) => { if (alive.current) onRuleNote(note) },
         onSaveFailed: () => setError(tr(
@@ -212,7 +222,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
         onError: (err) => {
           if (!alive.current) return
           // A half reply is not saved, so it is not shown either.
-          setMessages((prev) => prev.filter((m) => m.id !== replyId))
+          setMessages((prev) => prev.filter((m) => m.key !== key))
           if (err instanceof ApiError && err.code === 'too_long') {
             // Never cut short in silence. The same turn is used for the shorter text.
             reusable.current = turnId ?? null
@@ -246,7 +256,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
       const turnId = (reusable.current ??= crypto.randomUUID())
       const { message } = (await saveMessage(active.id, campaignId, 'user', displayed, turnId)) as { message: { id: string } }
       reusable.current = null
-      setMessages((prev) => [...prev, { id: message.id, role: 'user', content: displayed, turnId }])
+      setMessages((prev) => [...prev, { id: message.id, role: 'user', content: displayed, turnId, saved: true }])
       void requestReply(active.id, modelText, messages, turnId).finally(() => { busy.current = false })
       return true
     } catch (err) {
