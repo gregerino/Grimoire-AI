@@ -45,7 +45,7 @@ export function PrivacyPage() {
         <Section title="What we collect and why">
           <ul className="list-disc space-y-1 pl-6">
             <li><strong>Account data</strong> (email, name and avatar from Google) — to let you sign in. Legal basis: contract (GDPR art. 6.1 b).</li>
-            <li><strong>Game content</strong> (campaigns, characters, chat with the DM, notes, uploaded rulebooks) — to provide the game. Legal basis: contract.</li>
+            <li><strong>Game content</strong> (campaigns, characters and pictures of them, chat with the DM, notes, uploaded rulebooks) — to provide the game. Legal basis: contract.</li>
             <li><strong>Diagnostics</strong> (errors, performance, masked session replays) — to find and fix bugs. Legal basis: consent (art. 6.1 a), which you can withdraw at any time.</li>
           </ul>
           <p>We do not sell your data and we do not use advertising or tracking cookies.</p>

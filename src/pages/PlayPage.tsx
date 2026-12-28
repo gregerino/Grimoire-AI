@@ -9,6 +9,7 @@ import { NotesTab } from '@/components/campaign/tabs/NotesTab'
 import { NpcTab } from '@/components/campaign/tabs/NpcTab'
 import { QuestTab } from '@/components/campaign/tabs/QuestTab'
 import { SidekickTab } from '@/components/campaign/tabs/SidekickTab'
+import { CharacterImage } from '@/components/character/CharacterImage'
 import { CharacterPanel } from '@/components/character/CharacterPanel'
 import { GameStatePanel } from '@/components/chat/GameStatePanel'
 import { CombatTracker } from '@/components/combat/CombatTracker'
@@ -392,6 +393,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
         {panel && campaign && (
           <AreaPanel areas={areas} panel={panel} onChange={(next) => { setFocusNpcId(null); setGoalDraft(null); setPanel(next) }} onClose={closePanel}>
             {ui && playProps && !(panel.tab in SHARED_TABS) && <Suspense fallback={null}><ui.Panel {...playProps} tab={panel.tab} /></Suspense>}
+            {(panel.tab === 'sheet' || panel.tab === 'survivor') && <CharacterImage key={campaignId} campaignId={campaignId} name={campaign.character_name} />}
             {panel.tab === 'sheet' && <CharacterPanel campaignId={campaignId} />}
             {panel.tab === 'inventory' && <InventoryTab campaignId={campaignId} />}
             {panel.tab === 'companions' && <SidekickTab campaignId={campaignId} partyLevel={campaign.character_level} />}

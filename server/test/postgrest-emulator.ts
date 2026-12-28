@@ -57,6 +57,7 @@ const GAME_COLUMNS: Record<string, string[]> = {
   rulebooks: ['system_id', 'ruleset_version', 'kind', 'content_hash'],
 }
 const GAME_TABLES = ['game_states', 'ai_usage', 'ai_settings']
+const IMAGE_TABLES = ['character_images']
 /** Row level security without a policy: only the server may read these. */
 const HIDDEN = ['story_threads', 'game_states']
 
@@ -68,6 +69,10 @@ export class PostgrestEmulator {
   migrated = true
   /** Set false to behave like a database that has not run migration 019. */
   gamesMigrated = true
+  /** Set false to behave like a database that has not run migration 021. */
+  imagesMigrated = true
+  /** Tables that refuse writes, for testing what happens when saving fails. */
+  broken: string[] = []
   private clock = Date.now()
 
   constructor(seed: Tables = {}) {
@@ -103,7 +108,7 @@ export class PostgrestEmulator {
       new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
     if (table.startsWith('rpc/')) return json(200, [])
-    if ((!this.migrated && NEW_TABLES.includes(table)) || (!this.gamesMigrated && GAME_TABLES.includes(table))) return json(404, { code: 'PGRST205', message: `Could not find the table '${table}'` })
+    if ((!this.migrated && NEW_TABLES.includes(table)) || (!this.gamesMigrated && GAME_TABLES.includes(table)) || (!this.imagesMigrated && IMAGE_TABLES.includes(table))) return json(404, { code: 'PGRST205', message: `Could not find the table '${table}'` })
 
     const matches = this.filter(url.searchParams)
     const single = req.headers.get('accept')?.includes('vnd.pgrst.object') ?? false
@@ -127,6 +132,7 @@ export class PostgrestEmulator {
       return reply(limit ? rows.slice(0, Number(limit)) : rows)
     }
 
+    if (this.broken.includes(table)) return json(500, { code: 'XX000', message: 'simulated failure' })
     this.writes.push({ method: req.method, table })
     const body = req.body ? (JSON.parse(req.body) as Row | Row[]) : {}
     const incoming = Array.isArray(body) ? body : [body]

@@ -13,6 +13,7 @@ import { InventoryTab } from '@/components/campaign/tabs/InventoryTab'
 import { PdfLibrary } from '@/components/pdf/PdfLibrary'
 import { MemoryTab } from '@/components/campaign/tabs/MemoryTab'
 import { NotesTab } from '@/components/campaign/tabs/NotesTab'
+import { CharacterImage } from '@/components/character/CharacterImage'
 import { CharacterPanel } from '@/components/character/CharacterPanel'
 import { EditCampaignModal } from '@/components/campaign/EditCampaignModal'
 import { Skeleton, SkeletonList } from '@/components/ui/Skeleton'
@@ -176,6 +177,7 @@ export function CampaignPage() {
       <div id="campaign-tab-panel" role="tabpanel" aria-labelledby={`campaign-tab-${activeTab}`}>
         {activeTab === 'overview' && <OverviewTab campaign={campaign} />}
         {rules.notice && <p role="alert" className="mb-4 text-parchment">{tr(...rules.notice.text)}{rules.notice.page != null && ` ${tr('Se s.', 'See p.')} ${rules.notice.page}.`}</p>}
+        {activeTab === 'character' && <CharacterImage key={id} campaignId={id} name={campaign.character_name} />}
         {activeTab === 'character' && (isDnd ? <CharacterPanel campaignId={id} /> : gamePanel('survivor'))}
         {activeTab === 'journal' && gamePanel('journal')}
         {activeTab === 'npcs' && <NpcTab campaignId={id} onOpenChapter={openChapter} />}
