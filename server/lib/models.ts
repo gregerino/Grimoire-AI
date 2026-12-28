@@ -3,6 +3,8 @@
 // first and note the date and address here.
 import type { AiProvider } from '../../src/types/database'
 
+type Effort = 'low' | 'medium' | 'high'
+
 export interface ModelProfile {
   provider: AiProvider
   id: string
@@ -23,25 +25,26 @@ export interface ModelProfile {
   /** Reasoning is counted as output, so room for it is added to every limit. */
   reasoningReserve: number
   /** Values for reasoning effort, or null when the parameter must not be sent. */
-  effort: { story: string; background: string } | null
+  effort: { story: Effort; background: Effort } | null
   /** US dollars per million tokens. */
   price: { input: number; cached: number; cacheWrite: number; output: number } | null
   checked: string
   source: string
 }
 
-export const CLAUDE_MODEL = 'claude-sonnet-4-6'
+export const CLAUDE_MODEL = 'claude-sonnet-5-6'
 export const OPENAI_MODEL = 'gpt-6.3-astra'
 
 const PROFILES: ModelProfile[] = [
   {
-    provider: 'claude', id: CLAUDE_MODEL, name: 'Claude Sonnet 4.6', api: 'anthropic-messages',
-    maxInput: 1_000_000, maxOutput: 128_000, charsPerToken: 3, exactCount: 'POST /v1/messages/count_tokens',
-    cache: 'cache_control', cacheMinimum: 1024, structuredOutput: true, tools: true,
-    // Thinking is off unless asked for, and the app does not ask for it.
-    reasoningReserve: 0, effort: null,
-    price: { input: 3, cached: 0.3, cacheWrite: 3.75, output: 15 },
-    checked: '2026-12-28', source: 'https://platform.claude.com/docs/en/models/sonnet-4-6/overview',
+    provider: 'claude', id: CLAUDE_MODEL, name: 'Claude Sonnet 5.6', api: 'anthropic-messages',
+    // The same text is about 30 percent more tokens than on Sonnet 4.6.
+    maxInput: 1_000_000, maxOutput: 128_000, charsPerToken: 2.3, exactCount: 'POST /v1/messages/count_tokens',
+    cache: 'cache_control', cacheMinimum: 512, structuredOutput: true, tools: true,
+    // Thinking cannot be turned off. Low is the closest to how Sonnet 4.6 ran here.
+    reasoningReserve: 6000, effort: { story: 'low', background: 'low' },
+    price: { input: 2, cached: 0.1, cacheWrite: 2.5, output: 10 },
+    checked: '2026-12-28', source: 'https://platform.claude.com/docs/en/models/sonnet-5-6/overview',
   },
   {
     provider: 'openai', id: OPENAI_MODEL, name: 'GPT-6.3 Astra', api: 'openai-chat-completions',
@@ -56,6 +59,12 @@ const PROFILES: ModelProfile[] = [
 ]
 
 export const offeredModels = () => PROFILES
+
+/** Models the app no longer calls, so that earlier use keeps its name and cost. */
+const PAST: Pick<ModelProfile, 'provider' | 'id' | 'name' | 'price'>[] = [
+  { provider: 'claude', id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', price: { input: 3, cached: 0.3, cacheWrite: 3.75, output: 15 } },
+]
+export const usedModel = (provider: string, id: string) => [...PROFILES, ...PAST].find((m) => m.provider === provider && m.id === id)
 
 /** The careful profile for a model nobody has looked up yet. */
 export function profileFor(provider: AiProvider, id: string): ModelProfile {

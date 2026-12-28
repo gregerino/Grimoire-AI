@@ -133,7 +133,7 @@ export class TestApp {
         event({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: cut == null ? full : full.slice(0, cut) } } as { type: string }),
         ...(cut == null ? [
           event({ type: 'content_block_stop', index: 0 } as { type: string }),
-          event({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 20 } } as { type: string }),
+          event({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 20, output_tokens_details: { thinking_tokens: 7 } } } as { type: string }),
           event({ type: 'message_stop' }),
         ] : []),
       ], cut != null)

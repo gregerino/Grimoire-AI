@@ -3,7 +3,7 @@ import { AI_LEVELS, isLevel } from '../../src/lib/ai-levels'
 import { callerId } from '../lib/auth'
 import { loadSettings } from '../lib/ai'
 import { storyBudget } from '../lib/budget'
-import { offeredModels } from '../lib/models'
+import { offeredModels, usedModel } from '../lib/models'
 import { supabaseAdmin } from '../lib/supabase-admin'
 
 export const aiRoutes = Router()
@@ -27,7 +27,7 @@ export function summarize(rows: UsageRow[]) {
       return known.length > 0 ? known.reduce((sum, r) => sum + r[key]!, 0) : null
     }
     const first = list[0]
-    const model = offeredModels().find((m) => m.provider === first.provider && m.id === first.model)
+    const model = usedModel(first.provider, first.model)
     const [input, cached, cacheWrite, output, reasoning] = NUMBERS.map(total)
     // Cached and written tokens are part of the input and cost differently.
     const cost = model?.price && input != null && output != null
