@@ -16,28 +16,17 @@ vi.mock('../lib/supabase-admin', async () => {
   }
 })
 
-vi.mock('../lib/ai-provider', () => ({
-  OPENAI_MODEL: 'test',
+vi.mock('../lib/ai', () => ({
   resolveProvider: () => 'claude',
-  createCompletion: async () => {
-    if (holder.fail) throw new Error('model unavailable')
-    return holder.reply
-  },
+  loadSettings: async () => ({ level: 'balanced', perModel: {} }),
+  recordUsage: async () => {},
   openai: { embeddings: { create: async () => { throw new Error('no embeddings in tests') } } },
-  anthropic: {
-    messages: {
-      stream: ({ system }: { system: string }) => {
-        holder.system = system
-        const on: Record<string, (arg?: unknown) => void> = {}
-        setTimeout(() => {
-          // Uneven chunks, so fences are split across them.
-          for (const chunk of holder.reply.match(/[\s\S]{1,7}/g) ?? []) on.text(chunk)
-          if (holder.fail) on.error(new Error('stream broke'))
-          on.end()
-        })
-        return { on: (event: string, fn: (arg?: unknown) => void) => { on[event] = fn } }
-      },
-    },
+  askModel: async ({ task, system, messages, onText }: { task: string; system?: { text: string }[]; messages: { text: string }[]; onText?: (text: string) => void }) => {
+    if (task === 'story') holder.system = [...(system ?? []), messages.at(-1)!].map((p) => p.text).join('\n\n')
+    // Uneven chunks, so fences are split across them.
+    for (const chunk of holder.reply.match(/[\s\S]{1,7}/g) ?? []) onText?.(chunk)
+    if (holder.fail) throw new Error('stream broke')
+    return { text: holder.reply, cutOff: false }
   },
 }))
 

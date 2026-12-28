@@ -1,16 +1,16 @@
 import { useTr } from '@/lib/i18n'
-import { useCombatStore } from '@/stores/combatStore'
-import { AREA_IDS, AREAS, type AreaId } from './areas'
+import { AREA_IDS, type AreaId, type Areas } from './areas'
 
 interface Props {
+  areas: Areas
+  inCombat: boolean
   active: AreaId | null
   onSelect: (area: AreaId) => void
 }
 
 /** Five areas. A row under the header on phones, a rail on wider screens. */
-export function AreaNav({ active, onSelect }: Props) {
+export function AreaNav({ areas, inCombat, active, onSelect }: Props) {
   const tr = useTr()
-  const inCombat = useCombatStore((s) => s.inCombat)
 
   return (
     <nav
@@ -18,7 +18,7 @@ export function AreaNav({ active, onSelect }: Props) {
       className="grid shrink-0 grid-cols-5 border-b border-navy/70 bg-midnight md:flex md:w-[5.5rem] md:flex-col md:gap-1 md:border-b-0 md:border-r md:py-3"
     >
       {AREA_IDS.map((id) => {
-        const { icon: Icon, label } = AREAS[id]
+        const { icon: Icon, label } = areas[id]
         const selected = active === id
         const alert = id === 'combat' && inCombat
         return (

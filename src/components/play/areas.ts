@@ -1,8 +1,9 @@
+import type { PlayUi } from '@/games/ui'
 import { BookOpen, Globe, Settings, Swords, User, type LucideIcon } from 'lucide-react'
 
 type Label = [sv: string, en: string]
 
-export const AREAS = {
+const AREAS = {
   character: {
     icon: User,
     label: ['Karaktär', 'Character'],
@@ -53,5 +54,18 @@ export type AreaId = keyof typeof AREAS
 export interface OpenPanel { area: AreaId; tab: string }
 
 export const AREA_IDS = Object.keys(AREAS) as AreaId[]
-export const areaTabs = (area: AreaId) => Object.entries(AREAS[area].tabs) as [string, Label][]
-export const firstTab = (area: AreaId): OpenPanel => ({ area, tab: areaTabs(area)[0][0] })
+export type Areas = Record<AreaId, { icon: LucideIcon; label: Label; tabs: Record<string, Label> }>
+
+/** The five areas, with the tabs of the game being played. */
+export function areasOf(play: PlayUi | undefined): Areas {
+  if (!play) return AREAS
+  return {
+    character: { icon: AREAS.character.icon, ...play.character },
+    diary: { icon: AREAS.diary.icon, label: play.diary.label, tabs: { ...play.diary.tabs, ...AREAS.diary.tabs } },
+    world: { ...AREAS.world, tabs: { locations: AREAS.world.tabs.locations, npcs: AREAS.world.tabs.npcs } },
+    combat: { icon: AREAS.combat.icon, ...play.combat },
+    settings: { ...AREAS.settings, tabs: { ...AREAS.settings.tabs, memory: ['Spelledarens minne', "Game master's memory"] } },
+  }
+}
+export const areaTabs = (areas: Areas, area: AreaId) => Object.entries(areas[area].tabs)
+export const firstTab = (areas: Areas, area: AreaId): OpenPanel => ({ area, tab: areaTabs(areas, area)[0][0] })

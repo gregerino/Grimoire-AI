@@ -1,0 +1,86 @@
+{
+  "book": "Last Standing, grundboken",
+  "ruleset": "last-standing/core-1",
+  "mapVersion": 1,
+  "contentHash": "sha256:87e70217e22ffde6360f71ef2fa43da77389de6506179e397735a2f0ffa442b5",
+  "pdfPages": 134,
+  "pageOffsets": [
+    [
+      1,
+      2,
+      5
+    ],
+    [
+      3,
+      14,
+      6
+    ],
+    [
+      15,
+      22,
+      7
+    ],
+    [
+      23,
+      37,
+      8
+    ],
+    [
+      38,
+      76,
+      9
+    ],
+    [
+      77,
+      86,
+      10
+    ],
+    [
+      87,
+      93,
+      11
+    ],
+    [
+      94,
+      103,
+      12
+    ],
+    [
+      104,
+      111,
+      13
+    ],
+    [
+      112,
+      120,
+      14
+    ]
+  ],
+  "rules": [
+    {"id": "checks", "name": "Prövningar, naturligt slag och kritiskt", "pages": [14, 27], "status": "auto", "tests": ["meets difficulty 7 with a natural 6 and +1", "judges criticals on the natural value, not the total", "refuses impossible dice"]},
+    {"id": "difficulty", "name": "Svårighet för allmänna prövningar", "pages": [104], "status": "gm", "note": "Boken ger skalan 5/7/9/11 för sökning. Samma skala används för övriga prövningar, och spelledaren väljer steg.", "tests": ["saves the proposed roll before the dice, and hides the difficulty"]},
+    {"id": "creation", "name": "Startnivå, klass och bakgrund", "pages": [26, 27, 28, 29], "status": "auto", "tests": ["gives a citizen +1 Maintenance and Scavenging and nothing else", "starts the three tiers with the equipment on p. 27"]},
+    {"id": "skill-d12", "name": "Färdighet med T12", "pages": [32], "status": "auto", "tests": ["upgrades only the chosen skill to a d12"]},
+    {"id": "upgrades", "name": "Uppgraderingar för piller och delar", "pages": [31, 32, 33, 34], "status": "auto", "tests": ["takes tiers in order and charges each price", "refuses upgrades during a fight", "lets Resilience reroll a failure, up to the daily limit"]},
+    {"id": "workbench", "name": "Arbetsbänk, vapenuppgraderingar och verktygsnivå", "pages": [39, 60, 70], "status": "auto", "note": "Pistolens uppgradering för omladdning från tomt saknar verktygsnivå i boken. Nivå 1 används.", "tests": ["asks for the right tool level on weapon upgrades"]},
+    {"id": "looting", "name": "Söka igenom platser", "pages": [104, 105, 106, 107], "status": "auto", "note": "Lyckat ger ett föremål och kritiskt ett till. Ammunition i allmänna fynd räknas som ett skott. Pillertabellens överlapp läses som 1–2 och 3–4.", "tests": ["keeps the difficulty of a place once it is set", "finds one item, two on a critical, and then the place is empty", "rolls the number of attempts only with the optional rule", "gives disadvantage in the dark without a flashlight"]},
+    {"id": "ammo", "name": "Laddat, reserv och omladdning", "pages": [78], "status": "auto", "note": "Vapen är laddade från start utan reserv. Utanför strid fyller en omladdning magasinet.", "tests": ["moves rounds from the reserve and never invents any", "loads two revolver rounds per action in combat"]},
+    {"id": "crafting", "name": "Tillverkning och bärgränser", "pages": [25, 72, 108], "status": "auto", "tests": ["uses the exact materials and stops at three"]},
+    {"id": "healing", "name": "Förbandslåda och läkning", "pages": [110], "status": "auto", "tests": ["heals 10 + the Medicine check, never above the maximum"]},
+    {"id": "rounds", "name": "Initiativ, rundor och handlingar", "pages": [77, 78], "status": "auto", "tests": ["plays a round: shoot, then dodge, then the next round", "allows one action per round"]},
+    {"id": "damage", "name": "Skada, kritisk träff, skydd och pansar", "pages": [82, 83, 111], "status": "auto", "note": "Fienders väst och hjälm drar 1T8 respektive 1T4 tills AP slår igenom.", "tests": ["lets the player choose doubled or maximum damage on a critical", "subtracts armor and helmet from damage", "gives cover only against shots", "doubles the damage on a natural 1 dodge"]},
+    {"id": "melee", "name": "Närstrid, slitage, kontring och shiv", "pages": [65, 77, 79, 83], "status": "auto", "note": "Flera närstridsfiender ger en gemensam undanmanöver: högsta svårigheten +1 per extra fiende. En lyckad kontring slår först och stoppar attacken.", "tests": ["breaks a melee weapon on a natural 1 and wears it on hits", "combines melee attackers into one harder dodge", "offers the shiv when an infected gets through", "gives a free attack when leaving arm's length, then the turn goes on"]},
+    {"id": "death", "name": "0 hälsa, död och sårtabell", "pages": [84, 86], "status": "auto", "note": "Nästa skada vid 0 hälsa dödar.", "tests": ["goes to 0 first and dies on the next damage", "rolls on the wound chart when a human deals 30 or more"]},
+    {"id": "infection", "name": "Bett, sporer och gasmask", "pages": [85, 90, 111], "status": "auto", "tests": ["checks for a bite at 0 health", "infects after three turns of spores without a mask, p. 111"]},
+    {"id": "drops", "name": "Fynd efter strid", "pages": [105], "status": "auto", "note": "Tabellen används bara för människor. Tappade skjutvapen är tomma.", "tests": ["drops the weapon and gear of humans, but nothing from infected"]},
+    {"id": "stealth", "name": "Smyga och tyst dödande", "pages": [81, 82], "status": "auto", "tests": ["kills silently with a shiv from behind", "makes humans alert first, but infected attack at once"]},
+    {"id": "distance", "name": "Avstånd i strid", "pages": [77, 78, 79], "status": "gm", "note": "Appen håller reda på armlängd, nära och långt bort. Spelledaren väljer startläge och skydd.", "tests": ["plays a round: shoot, then dodge, then the next round"]},
+    {"id": "optional", "name": "Valbara regler: moral, trauma, Grounded, sökförsök", "pages": [30, 35, 36, 37, 104], "status": "auto", "note": "Alltid av tills spelaren väljer dem.", "tests": ["doubles damage in Grounded only", "rolls the number of attempts only with the optional rule"]},
+    {"id": "solo", "name": "Husregler för ensamspel: soloräddning, hjälpande hand", "pages": [], "status": "house", "note": "Finns inte i boken. Alltid av tills spelaren väljer dem.", "tests": ["rescues once, only with the house rule", "needs company to boost"]},
+    {"id": "trade", "name": "Byteshandel och belöningar", "pages": [], "status": "gm", "note": "Spelledaren föreslår och spelaren godkänner. Appen drar och lägger till.", "tests": ["gives things only through an offer the player accepts"]},
+    {"id": "boost-partner", "name": "Partnerns egna värden när man lyfter varandra", "pages": [80], "status": "remaining", "note": "Bara överlevarens egen prövning räknas. Boken anger 15 för både normal och svår.", "tests": []},
+    {"id": "travel", "name": "Resor, häst och fordon", "pages": [113, 114, 115], "status": "remaining", "note": "Berättas av spelledaren utan uträkning.", "tests": []},
+    {"id": "special-items", "name": "Infektionsskanner och specialföremål", "pages": [111], "status": "remaining", "note": "Går att äga, men effekten avgörs i berättelsen.", "tests": []},
+    {"id": "companion-care", "name": "Följeslagare som vårdar skador", "pages": [84], "status": "remaining", "note": "Avgörs av spelledaren.", "tests": []}
+  ]
+}

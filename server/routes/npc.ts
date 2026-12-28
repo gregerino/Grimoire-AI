@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { ownedRow, callerId } from '../lib/auth'
-import { resolveProvider, createCompletion } from '../lib/ai-provider'
+import { gameModule } from '../games'
+import { askModel, resolveProvider } from '../lib/ai'
+import { TASK_OUTPUT } from '../lib/budget'
 
 export const npcRoutes = Router()
 npcRoutes.param('id', ownedRow('npcs'))
@@ -10,8 +12,6 @@ npcRoutes.param('id', ownedRow('npcs'))
 npcRoutes.post('/:id/ai-update', async (req: Request, res: Response) => {
   const { id } = req.params
   const { context } = req.body
-
-  const provider = resolveProvider(callerId(res))
 
   const { data: npc, error } = await supabaseAdmin
     .from('npcs')
@@ -24,13 +24,18 @@ npcRoutes.post('/:id/ai-update', async (req: Request, res: Response) => {
     return
   }
 
-  const text = await createCompletion({
-    provider,
-    maxTokens: 1024,
+  const { data: campaign } = await supabaseAdmin.from('campaigns').select('*').eq('id', npc.campaign_id).single()
+  const game = gameModule(campaign)
+
+  const { text } = await askModel({
+    task: 'npc-update',
+    provider: resolveProvider(callerId(res), campaign.ai_provider ?? 'claude'),
+    context: { userId: callerId(res), campaignId: npc.campaign_id, systemId: game.info.id },
+    maxOutput: TASK_OUTPUT['npc-update'],
     messages: [
       {
         role: 'user',
-        content: `You are analyzing an NPC in a D&D campaign. Based on the context provided, update the NPC's information.
+        text: `You are analyzing an NPC in a ${game.info.name} campaign. Based on the context provided, update the NPC's information.
 
 CURRENT NPC DATA:
 Name: ${npc.name}

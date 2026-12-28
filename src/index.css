@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./themes.css";
 
 @theme {
   /* Surfaces */
@@ -80,14 +81,14 @@ body {
 /* Story text: 19px on phones, 21px on larger screens, 55-70 characters a line */
 .prose-narrative {
   font-family: var(--font-body);
-  font-size: 1.1875rem;
+  font-size: calc(1.1875rem * var(--story-size, 1));
   line-height: 1.55;
   color: var(--color-parchment);
   max-width: 62ch;
   overflow-wrap: break-word;
 }
 @media (min-width: 64rem) {
-  .prose-narrative { font-size: 1.3125rem; }
+  .prose-narrative { font-size: calc(1.3125rem * var(--story-size, 1)); }
 }
 .prose-narrative .prose-dm {
   font-size: inherit;
@@ -106,14 +107,14 @@ body {
 /* Semantic narration highlights (see Markdown.tsx) */
 .prose-dm .hl-danger {
   color: var(--color-parchment);
-  background: rgba(116, 59, 56, 0.55);
+  background: color-mix(in srgb, var(--color-blood) 55%, transparent);
   padding: 0.05rem 0.25rem;
   border-radius: 0.125rem;
 }
 
 .prose-dm .hl-clue {
   color: var(--color-parchment);
-  background: rgba(197, 161, 107, 0.18);
+  background: color-mix(in srgb, var(--color-gold) 18%, transparent);
   box-shadow: inset 0 -1px 0 var(--color-gold);
   padding: 0.05rem 0.25rem;
   border-radius: 0.125rem;
@@ -211,7 +212,7 @@ body {
 }
 
 .prose-notes mark {
-  background: rgba(197, 161, 107, 0.25);
+  background: color-mix(in srgb, var(--color-gold) 25%, transparent);
   color: var(--color-parchment);
   padding: 0.125rem 0.25rem;
   border-radius: 0.125rem;

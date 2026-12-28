@@ -70,7 +70,7 @@ export function LoginPage() {
         <div className="mb-8 text-center">
           <img src={logo} alt="Grimoire" className="mx-auto mb-4 h-28 w-28 drop-shadow-[0_0_15px_rgba(201,168,76,0.3)]" />
           <h1 className="text-3xl font-display font-bold text-parchment tracking-wide">Grimoire</h1>
-          <p className="mt-2 text-sm text-stone font-body">AI Dungeon Master &middot; Solo D&D 5.5e</p>
+          <p className="mt-2 text-sm text-stone font-body">D&D 5.5e &middot; Last Standing</p>
         </div>
 
         <Card>

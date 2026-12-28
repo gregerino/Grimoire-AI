@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
-import { defaultIllustration } from '@/lib/moments'
+import { gameOrNull } from '@/games/registry'
+import { campaignPicture } from '@/lib/moments'
 import { useBackgroundStore } from '@/stores/backgroundStore'
+import type { Campaign } from '@/types/database'
 
 interface Props {
-  campaignId: string
+  campaign: Campaign
   /** Picture of the current place, if there is one. */
   src: string | null
   /** Height on phones. The story gets more room as the conversation grows. */
@@ -17,16 +19,20 @@ interface Props {
  * Sits to the right of the story on wide screens and above it on phones.
  * Falls back to the chosen background, then to a local picture.
  */
-export function SceneImage({ campaignId, src, size, beside }: Props) {
+export function SceneImage({ campaign, src, size, beside }: Props) {
   const wide = useMediaQuery('(min-width: 48rem)')
   const { backgroundId, backgroundSrc } = useBackgroundStore()
   const [broken, setBroken] = useState<string[]>([])
 
-  const chosen = backgroundId === 'none' ? null : backgroundSrc || defaultIllustration(campaignId)
-  const image = [src, chosen].find((candidate) => candidate && !broken.includes(candidate))
+  // The background picker holds D&D pictures. Other games bring their own.
+  const fallback = backgroundId === 'none' && gameOrNull(campaign)?.id === 'dnd' ? null : campaignPicture(campaign, backgroundSrc)
+  const image = [src, fallback?.src].find((candidate) => candidate && !broken.includes(candidate))
   if (!image || (wide ? !beside : size === 'none')) return null
 
-  const props = { src: image, alt: '', onError: () => setBroken((list) => [...list, image]) }
+  const props = {
+    src: image, alt: '', onError: () => setBroken((list) => [...list, image]),
+    ...(image === fallback?.src && { srcSet: fallback.srcSet, sizes: fallback.srcSet && (wide ? '52vw' : '100vw'), style: { objectPosition: fallback.position } }),
+  }
 
   if (wide) {
     return (

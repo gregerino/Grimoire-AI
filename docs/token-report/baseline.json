@@ -1,0 +1,103 @@
+{
+  "label": "baseline",
+  "tokenizer": "o200k_base (calculated)",
+  "turns": 60,
+  "report": [
+    {
+      "game": "dnd",
+      "provider": "claude",
+      "turns": 60,
+      "calls": 121,
+      "storyCalls": 60,
+      "backgroundCalls": 1,
+      "searchCalls": 60,
+      "inputTotal": 632951,
+      "outputTotal": 19454,
+      "inputPerLateTurn": 10487,
+      "stablePrefix": 0,
+      "reusedPerLateTurn": 0,
+      "parts": {
+        "rules": 1918,
+        "memories": 596,
+        "state": 115,
+        "instructions": 6534,
+        "conversation": 1309,
+        "tools": 0
+      },
+      "oldPromiseInLastTurn": true,
+      "localMsPerTurn": 8
+    },
+    {
+      "game": "dnd",
+      "provider": "openai",
+      "turns": 60,
+      "calls": 121,
+      "storyCalls": 60,
+      "backgroundCalls": 1,
+      "searchCalls": 60,
+      "inputTotal": 632780,
+      "outputTotal": 19454,
+      "inputPerLateTurn": 10484,
+      "stablePrefix": 0,
+      "reusedPerLateTurn": 0,
+      "parts": {
+        "rules": 1918,
+        "memories": 593,
+        "state": 115,
+        "instructions": 6534,
+        "conversation": 1309,
+        "tools": 0
+      },
+      "oldPromiseInLastTurn": true,
+      "localMsPerTurn": 7
+    },
+    {
+      "game": "last-standing",
+      "provider": "claude",
+      "turns": 60,
+      "calls": 121,
+      "storyCalls": 60,
+      "backgroundCalls": 1,
+      "searchCalls": 60,
+      "inputTotal": 633372,
+      "outputTotal": 19374,
+      "inputPerLateTurn": 10494,
+      "stablePrefix": 0,
+      "reusedPerLateTurn": 0,
+      "parts": {
+        "rules": 1918,
+        "memories": 596,
+        "state": 122,
+        "instructions": 6534,
+        "conversation": 1309,
+        "tools": 0
+      },
+      "oldPromiseInLastTurn": true,
+      "localMsPerTurn": 7
+    },
+    {
+      "game": "last-standing",
+      "provider": "openai",
+      "turns": 60,
+      "calls": 121,
+      "storyCalls": 60,
+      "backgroundCalls": 1,
+      "searchCalls": 60,
+      "inputTotal": 633259,
+      "outputTotal": 19374,
+      "inputPerLateTurn": 10492,
+      "stablePrefix": 0,
+      "reusedPerLateTurn": 0,
+      "parts": {
+        "rules": 1918,
+        "memories": 594,
+        "state": 122,
+        "instructions": 6534,
+        "conversation": 1309,
+        "tools": 0
+      },
+      "oldPromiseInLastTurn": true,
+      "localMsPerTurn": 7
+    }
+  ]
+}

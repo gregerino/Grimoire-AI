@@ -7,8 +7,11 @@ import { placeLabel } from '@/lib/moments'
 import { useCombatStore } from '@/stores/combatStore'
 import { getWorldTime } from '@/stores/timeStore'
 import type { Campaign } from '@/types/database'
+import { GameMenu } from './GameMenu'
 
 interface Props {
+  /** False when the game shows health in a row of its own. */
+  showHealth: boolean
   campaign: Campaign | null
   moment: Moment | null
   canEnd: boolean
@@ -21,7 +24,7 @@ interface Props {
 
 const iconButton = 'rounded-md p-2 text-stone transition-colors hover:text-parchment focus-ring'
 
-export function SceneHeader({ campaign, moment, canEnd, ending, onEnd, onOpenHealth, onOpenAudio, speech }: Props) {
+export function SceneHeader({ showHealth, campaign, moment, canEnd, ending, onEnd, onOpenHealth, onOpenAudio, speech }: Props) {
   const tr = useTr()
   const fighter = useCombatStore((s) => s.initiativeOrder.find((c) => c.isPlayer))
   const hp = fighter?.hp ?? (campaign?.current_hp != null && campaign.max_hp ? { current: campaign.current_hp, max: campaign.max_hp } : null)
@@ -45,7 +48,7 @@ export function SceneHeader({ campaign, moment, canEnd, ending, onEnd, onOpenHea
         )}
       </div>
 
-      {hp && (
+      {showHealth && hp && (
         <button
           onClick={onOpenHealth}
           className={`${iconButton} flex items-center gap-1.5 text-sm tabular-nums ${hp.current <= hp.max / 4 ? 'text-blood-light' : ''}`}
@@ -73,6 +76,8 @@ export function SceneHeader({ campaign, moment, canEnd, ending, onEnd, onOpenHea
       <button onClick={onOpenAudio} className={iconButton} aria-label={tr('Musik och ljud', 'Music and sound')}>
         <Music className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
       </button>
+
+      {campaign && <GameMenu campaignId={campaign.id} className={iconButton} />}
 
       {(canEnd || ending) && (
         <button onClick={onEnd} disabled={ending} className={`${iconButton} flex items-center gap-2 text-sm disabled:opacity-60`} aria-label={tr('Avsluta sessionen och skriv dagbok', 'End the session and write the diary')}>

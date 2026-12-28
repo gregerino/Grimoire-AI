@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createSession, getCharacterSheet, getMessages, saveMessage, sendChatMessage, summarizeSession, updateSession } from '@/lib/api'
-import type { GameState } from '@/lib/api'
+import type { GameView, LogEntry } from '@/games/last-standing/view'
+import { ApiError, createSession, getCharacterSheet, getMessages, saveMessage, sendChatMessage, summarizeSession, updateSession } from '@/lib/api'
+import type { GameState, RuleNote } from '@/lib/api'
 import { toFantasyError } from '@/lib/errors'
 import { tr } from '@/lib/i18n'
 import type { Moment } from '@/lib/moment'
@@ -17,9 +18,13 @@ export interface PlayMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
+  /** Shared by the player's line and its answer. Missing on old messages. */
+  turnId?: string
+  mechanics?: LogEntry[] | null
 }
 
-interface StoredMessage extends PlayMessage {
+interface StoredMessage extends Omit<PlayMessage, 'turnId'> {
+  turn_id?: string | null
   created_at: string
   suggested_actions?: string[] | null
 }
@@ -30,6 +35,10 @@ interface Options {
   onStoryChunk: (chunk: string) => void
   onStoryDone: () => void
   onGameState: (state: GameState) => void
+  onGame: (game: GameView) => void
+  onRuleNote: (note: RuleNote) => void
+  /** The turn does not fit. The text goes back to the player. */
+  onTooLong: (text: string) => void
 }
 
 /** A reply may still be on its way if the page was reloaded while it streamed. */
@@ -37,13 +46,13 @@ const LATE_REPLY_MS = 60_000
 const LATE_REPLY_POLL_MS = 4_000
 
 const toMessages = (stored: StoredMessage[]): PlayMessage[] =>
-  stored.map(({ id, role, content }) => ({ id, role, content: role === 'assistant' ? cleanNarrative(content) : content }))
+  stored.map(({ id, role, content, turn_id, mechanics }) => ({ id, role, content: role === 'assistant' ? cleanNarrative(content) : content, turnId: turn_id ?? undefined, mechanics }))
 
 /**
  * Everything about where the story is and what was said. Opening the page only
  * reads. A session is created when the player sends the first message.
  */
-export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryDone, onGameState }: Options) {
+export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onTooLong }: Options) {
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [moment, setMoment] = useState<Moment | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -58,6 +67,14 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
   const [waitingForLateReply, setWaitingForLateReply] = useState(false)
   // Blocks a second send before React has re-rendered with streaming = true.
   const busy = useRef(false)
+  /** The id of a turn that may not have been saved, or did not fit. */
+  const reusable = useRef<string | null>(null)
+  // A late answer must not change shared state after the player has moved on.
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
 
   /** Reads the saved state. Pass resume = false to stay on the current screen. */
   const refresh = useCallback(async (resume: boolean) => {
@@ -65,6 +82,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
     if (campaignError || !data) throw new Error(campaignError?.message ?? 'Campaign not found')
     const current = data as Campaign
     const loaded = await loadMoment(current)
+    if (!alive.current) return
     setCampaign(current)
     setSessions(loaded.sessions)
     setMoment(loaded.moment)
@@ -142,7 +160,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
     if (state.combatEnd) combat.endCombat()
   }, [campaignId, campaign])
 
-  const requestReply = useCallback(async (sessionId: string, modelText: string, history: PlayMessage[]) => {
+  const requestReply = useCallback(async (sessionId: string, modelText: string, history: PlayMessage[], turnId?: string) => {
     setStreaming(true)
     setSuggestions([])
     setError(null)
@@ -158,9 +176,11 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
         history: history.map(({ role, content }) => ({ role, content })),
         provider: campaign?.ai_provider,
         ttsLanguage,
+        turnId,
       },
       {
         onChunk: (chunk) => {
+          if (!alive.current) return
           raw += chunk
           const content = cleanNarrative(raw)
           if (content.length > shown) {
@@ -170,29 +190,43 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
           setMessages((prev) => [...prev.filter((m) => m.id !== replyId), { id: replyId, role: 'assistant', content }])
         },
         onSuggestions: setSuggestions,
+        onMechanics: (mechanics) => setMessages((prev) => prev.map((m) => (m.id === replyId ? { ...m, mechanics } : m))),
+        onGame: (game) => { if (alive.current) onGame(game) },
+        onRuleNote: (note) => { if (alive.current) onRuleNote(note) },
         onSaveFailed: () => setError(tr(
           'Svaret kunde inte sparas. Kopiera det om du vill behålla det, och ladda sedan om sidan.',
           'The reply could not be saved. Copy it if you want to keep it, then reload the page.',
         )),
         onGameState: (state) => {
+          if (!alive.current) return
           void applyCombat(state)
           onGameState(state)
         },
         onDone: () => {
+          if (!alive.current) return
           onStoryDone()
           // The server has stored time, place, coins and health by now.
           void refresh(false).catch(() => {})
           void useInventoryStore.getState().fetchCurrency(campaignId)
         },
         onError: (err) => {
+          if (!alive.current) return
           // A half reply is not saved, so it is not shown either.
           setMessages((prev) => prev.filter((m) => m.id !== replyId))
+          if (err instanceof ApiError && err.code === 'too_long') {
+            // Never cut short in silence. The same turn is used for the shorter text.
+            reusable.current = turnId ?? null
+            setMessages((prev) => prev.slice(0, history.length))
+            onTooLong(modelText)
+            setError(tr('Meddelandet är för långt för den valda nivån. Korta det, eller välj en högre nivå under Inställningar.', 'The message is too long for the chosen level. Shorten it, or choose a higher level in Settings.'))
+            return
+          }
           setError(toFantasyError(err))
         },
       },
     )
     setStreaming(false)
-  }, [campaignId, campaign?.ai_provider, ttsLanguage, onStoryChunk, onStoryDone, onGameState, applyCombat, refresh])
+  }, [campaignId, campaign?.ai_provider, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onTooLong, applyCombat, refresh])
 
   /**
    * Sends one turn. Resolves to false if it could not be saved, in which case
@@ -209,9 +243,11 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
         active = ((await createSession(campaignId)) as { session: Session }).session
         setSession(active)
       }
-      const { message } = (await saveMessage(active.id, campaignId, 'user', displayed)) as { message: { id: string } }
-      setMessages((prev) => [...prev, { id: message.id, role: 'user', content: displayed }])
-      void requestReply(active.id, modelText, messages).finally(() => { busy.current = false })
+      const turnId = (reusable.current ??= crypto.randomUUID())
+      const { message } = (await saveMessage(active.id, campaignId, 'user', displayed, turnId)) as { message: { id: string } }
+      reusable.current = null
+      setMessages((prev) => [...prev, { id: message.id, role: 'user', content: displayed, turnId }])
+      void requestReply(active.id, modelText, messages, turnId).finally(() => { busy.current = false })
       return true
     } catch (err) {
       busy.current = false
@@ -232,7 +268,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
         setError(null)
         return
       }
-      await requestReply(session.id, toModelMessage(last.content), messages.slice(0, -1))
+      await requestReply(session.id, toModelMessage(last.content), messages.slice(0, -1), last.turnId)
     } catch (err) {
       setError(toFantasyError(err))
     } finally {

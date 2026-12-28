@@ -1,8 +1,6 @@
-import OpenAI from 'openai'
+import { openai } from '../lib/ai'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import type { Chunk } from './chunker'
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
 
 // Generates a 1536-dimensional vector for each text string.
 // We batch in groups of 100 to stay within OpenAI's rate limits.

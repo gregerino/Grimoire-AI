@@ -6,6 +6,8 @@ import { PostgrestEmulator, SERVICE_KEY, type Tables } from '../server/test/post
 const PORT = Number(process.env.MOCK_PORT)
 let db = new PostgrestEmulator()
 let replies: string[] = []
+/** Milliseconds before the next answers start. */
+let delay = 0
 /** Every request to a paid model. */
 let modelCalls: { url: string; system: string }[] = []
 
@@ -41,17 +43,31 @@ http.createServer(async (req, res) => {
       for (const row of db.tables.npcs ?? []) { delete row.merged_into; delete row.distinct_from }
     }
     replies = []
+    delay = 0
     modelCalls = []
     return json(200, {})
   }
   if (url.pathname === '/control/reply') { replies.push(JSON.parse(body).text); return json(200, {}) }
+  if (url.pathname === '/control/delay') { delay = JSON.parse(body).ms; return json(200, {}) }
   if (url.pathname === '/control/state') return json(200, { tables: db.tables, writes: db.writes, modelCalls })
 
   if (url.pathname.startsWith('/v1/')) {
     const request = JSON.parse(body || '{}')
     if (url.pathname === '/v1/embeddings') return json(200, { data: [{ embedding: Array(1536).fill(0), index: 0 }], model: 'test', usage: {} })
-    modelCalls.push({ url: url.pathname, system: String(request.system ?? '') })
+    const plain = (value: unknown): string => typeof value === 'string' ? value : Array.isArray(value) ? value.map((v) => plain(v?.text ?? v?.content ?? '')).join('\n') : ''
+    modelCalls.push({ url: url.pathname, system: [plain(request.system), plain(request.messages)].join('\n') })
     const text = replies.shift() ?? 'The road is quiet.'
+    if (delay) await new Promise((done) => setTimeout(done, delay))
+    if (url.pathname === '/v1/chat/completions') {
+      const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15, prompt_tokens_details: { cached_tokens: 4 }, completion_tokens_details: { reasoning_tokens: 2 } }
+      if (!request.stream) return json(200, { id: 'c', object: 'chat.completion', model: request.model, choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage })
+      res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream' })
+      const chunk = (choices: unknown[], more = {}) => res.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', model: request.model, choices, ...more })}\n\n`)
+      chunk([{ index: 0, delta: { content: text }, finish_reason: null }])
+      chunk([{ index: 0, delta: {}, finish_reason: 'stop' }])
+      chunk([], { usage })
+      return void res.end('data: [DONE]\n\n')
+    }
     if (url.pathname !== '/v1/messages') return json(500, { error: { message: 'not simulated' } })
     const message = { id: 'm', type: 'message', role: 'assistant', model: 'test', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }
     if (!request.stream) return json(200, { ...message, content: [{ type: 'text', text }], stop_reason: 'end_turn' })

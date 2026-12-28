@@ -15,7 +15,7 @@ test.describe('Auth flows', () => {
 
   test('login page has correct title and branding', async ({ page }) => {
     await page.goto('/login')
-    await expect(page.locator('text=AI Dungeon Master')).toBeVisible()
+    await expect(page.locator('text=D&D 5.5e · Last Standing')).toBeVisible()
   })
 
   test('login page shows Google OAuth button', async ({ page }) => {

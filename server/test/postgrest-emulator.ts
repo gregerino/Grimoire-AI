@@ -13,9 +13,17 @@ const DEFAULTS: Record<string, () => Row> = {
     ai_provider: 'claude', chaos_factor: 5, current_hp: null, max_hp: null, image_generation_enabled: false,
     current_location_id: null, world_day: 1, world_hour: 8, dm_notes: null, player_notes: '', status: 'active',
     updated_at: new Date().toISOString(),
+    system_id: 'dnd', ruleset_version: '5.5e', schema_version: 1, game_settings: {}, scene_motif: null, uses_unsorted_library: false,
   }),
-  sessions: () => ({ title: null, summary: null, recap: null, open_question: null, started_at: new Date().toISOString(), ended_at: null }),
-  messages: () => ({ suggested_actions: [] }),
+  game_states: () => ({ version: 1, pending: null, log: [], updated_at: new Date().toISOString() }),
+  rulebooks: () => ({ status: 'processing', system_id: null, ruleset_version: null, kind: null, content_hash: null }),
+  ai_usage: () => ({
+    campaign_id: null, session_id: null, turn_id: null, system_id: null, attempt: 1, input_tokens: null, cached_tokens: null,
+    cache_write_tokens: null, output_tokens: null, reasoning_tokens: null, latency_ms: null,
+  }),
+  ai_settings: () => ({ level: 'balanced', per_model: {} }),
+  sessions: () => ({ title: null, summary: null, recap: null, open_question: null, scene_memory: null, scene_memory_until: null, started_at: new Date().toISOString(), ended_at: null }),
+  messages: () => ({ suggested_actions: [], turn_id: null, mechanics: null }),
   npcs: () => ({
     description: null, race: null, occupation: null, disposition: 'neutral', is_alive: true, notes: null, location: null,
     backstory: null, relationship: null, portrait_url: null, location_id: null, merged_into: null, distinct_from: [],
@@ -42,12 +50,24 @@ const NEW_COLUMNS: Record<string, string[]> = {
 }
 const NEW_TABLES = ['story_threads', 'npc_reviews']
 
+const GAME_COLUMNS: Record<string, string[]> = {
+  campaigns: ['system_id', 'ruleset_version', 'schema_version', 'game_settings', 'scene_motif', 'uses_unsorted_library'],
+  messages: ['turn_id', 'mechanics'],
+  sessions: ['scene_memory', 'scene_memory_until'],
+  rulebooks: ['system_id', 'ruleset_version', 'kind', 'content_hash'],
+}
+const GAME_TABLES = ['game_states', 'ai_usage', 'ai_settings']
+/** Row level security without a policy: only the server may read these. */
+const HIDDEN = ['story_threads', 'game_states']
+
 export class PostgrestEmulator {
   tables: Tables = {}
   /** Every write, for asserting that reading a page changes nothing. */
   writes: { method: string; table: string }[] = []
   /** Set false to behave like a database that has not run migration 018. */
   migrated = true
+  /** Set false to behave like a database that has not run migration 019. */
+  gamesMigrated = true
   private clock = Date.now()
 
   constructor(seed: Tables = {}) {
@@ -58,15 +78,19 @@ export class PostgrestEmulator {
     // Strictly increasing timestamps keep ordering stable within a millisecond.
     this.clock = Math.max(this.clock + 1, Date.now())
     const full: Row = { id: crypto.randomUUID(), created_at: new Date(this.clock).toISOString(), ...DEFAULTS[table]?.(), ...row }
-    if (!this.migrated) for (const col of NEW_COLUMNS[table] ?? []) delete full[col]
+    for (const col of this.missing(table)) delete full[col]
     return full
+  }
+
+  private missing(table: string): string[] {
+    return [...(this.migrated ? [] : NEW_COLUMNS[table] ?? []), ...(this.gamesMigrated ? [] : GAME_COLUMNS[table] ?? [])]
   }
 
   /** `userId` null means the service role. */
   private visible(table: string, userId: string | null): Row[] {
     const rows = (this.tables[table] ??= [])
     if (userId === null) return rows
-    if (table === 'story_threads') return []
+    if (HIDDEN.includes(table)) return []
     if (table === 'campaigns') return rows.filter((r) => r.user_id === userId)
     const own = new Set((this.tables.campaigns ?? []).filter((c) => c.user_id === userId).map((c) => c.id))
     return rows.filter((r) => ('campaign_id' in r ? own.has(r.campaign_id as string) : r.user_id === userId))
@@ -79,7 +103,7 @@ export class PostgrestEmulator {
       new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
     if (table.startsWith('rpc/')) return json(200, [])
-    if (!this.migrated && NEW_TABLES.includes(table)) return json(404, { code: 'PGRST205', message: `Could not find the table '${table}'` })
+    if ((!this.migrated && NEW_TABLES.includes(table)) || (!this.gamesMigrated && GAME_TABLES.includes(table))) return json(404, { code: 'PGRST205', message: `Could not find the table '${table}'` })
 
     const matches = this.filter(url.searchParams)
     const single = req.headers.get('accept')?.includes('vnd.pgrst.object') ?? false
@@ -106,13 +130,17 @@ export class PostgrestEmulator {
     this.writes.push({ method: req.method, table })
     const body = req.body ? (JSON.parse(req.body) as Row | Row[]) : {}
     const incoming = Array.isArray(body) ? body : [body]
-    if (!this.migrated && incoming.some((r) => (NEW_COLUMNS[table] ?? []).some((c) => c in r))) {
+    if (incoming.some((r) => this.missing(table).some((c) => c in r))) {
       return json(400, { code: 'PGRST204', message: 'Could not find the column in the schema cache' })
     }
 
     if (req.method === 'POST') {
       const conflict = url.searchParams.get('on_conflict')?.split(',')
       const all = (this.tables[table] ??= [])
+      // The unique index idx_messages_turn.
+      if (table === 'messages' && incoming.some((r) => r.turn_id && all.some((m) => m.turn_id === r.turn_id && m.session_id === r.session_id && m.role === r.role))) {
+        return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "idx_messages_turn"' })
+      }
       const saved = incoming.map((row) => {
         const existing = conflict && all.find((r) => conflict.every((c) => r[c] === row[c]))
         if (existing) return Object.assign(existing, row)
@@ -125,6 +153,9 @@ export class PostgrestEmulator {
 
     const targets = this.visible(table, userId).filter(matches)
     if (req.method === 'PATCH') {
+      if (table === 'campaigns' && 'system_id' in incoming[0] && targets.some((r) => r.system_id !== incoming[0].system_id)) {
+        return json(400, { code: '23514', message: 'A campaign cannot change game' })
+      }
       for (const row of targets) Object.assign(row, incoming[0])
       return wantsRows ? reply(targets) : json(204, null)
     }
@@ -142,6 +173,8 @@ export class PostgrestEmulator {
       const [, op, value] = expression.match(/^(\w+)\.([\s\S]*)$/) ?? []
       if (op === 'eq') tests.push((r) => String(r[column]) === value)
       else if (op === 'neq') tests.push((r) => String(r[column]) !== value)
+      else if (op === 'gt') tests.push((r) => String(r[column]) > value)
+      else if (op === 'gte') tests.push((r) => String(r[column]) >= value)
       else if (op === 'is') tests.push((r) => (value === 'null' ? r[column] == null : String(r[column]) === value))
       else if (op === 'ilike') tests.push((r) => String(r[column]).toLowerCase() === value.toLowerCase())
       else if (op === 'in') {

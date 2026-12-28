@@ -1,48 +1,17 @@
 import { Router, Request, Response } from 'express'
-import OpenAI from 'openai'
 import { createHash } from 'crypto'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { ownedRow } from '../lib/auth'
 import { withRetry } from '../lib/retry'
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+import { openai } from '../lib/ai'
+import { gameModule } from '../games'
+import { placePrompt, portraitPrompt } from '../services/auto-images'
 
 export const imageRoutes = Router()
 imageRoutes.param('id', ownedRow('npcs'))
 
 function hashPrompt(prompt: string): string {
   return createHash('sha256').update(prompt).digest('hex').slice(0, 16)
-}
-
-function buildNpcPortraitPrompt(npc: {
-  name: string
-  race?: string | null
-  occupation?: string | null
-  description?: string | null
-}): string {
-  const parts = [`Fantasy character portrait of ${npc.name}`]
-  if (npc.race || npc.occupation) {
-    parts[0] += `, a ${[npc.race, npc.occupation].filter(Boolean).join(' ')}`
-  }
-  if (npc.description) parts.push(npc.description)
-  parts.push('Style: detailed fantasy oil painting, dramatic lighting, dark background.')
-  parts.push('Do not include any text, labels, or watermarks. Square format, bust portrait.')
-  return parts.join('. ')
-}
-
-function buildLocationPrompt(location: {
-  name: string
-  description?: string | null
-  timeOfDay?: string
-  weather?: string
-}): string {
-  const parts = [`Fantasy environment: ${location.name}`]
-  if (location.description) parts.push(location.description)
-  if (location.timeOfDay) parts.push(`Time of day: ${location.timeOfDay}`)
-  if (location.weather) parts.push(`Weather: ${location.weather}`)
-  parts.push('Style: detailed fantasy concept art, atmospheric, cinematic lighting.')
-  parts.push('Do not include any text, labels, or watermarks. Wide format landscape.')
-  return parts.join('. ')
 }
 
 async function getCachedImage(
@@ -128,7 +97,7 @@ imageRoutes.post('/generate', async (req: Request, res: Response) => {
 
     const { data: campaign } = await supabaseAdmin
       .from('campaigns')
-      .select('image_generation_enabled')
+      .select('*')
       .eq('id', campaign_id)
       .single()
 
@@ -142,9 +111,9 @@ imageRoutes.post('/generate', async (req: Request, res: Response) => {
     const imageType = type as 'npc_portrait' | 'location'
 
     if (type === 'npc_portrait') {
-      prompt = buildNpcPortraitPrompt(data)
+      prompt = portraitPrompt(data, gameModule(campaign).images)
     } else {
-      prompt = buildLocationPrompt(data)
+      prompt = placePrompt(data, gameModule(campaign).images)
       size = '1536x1024'
     }
 
@@ -180,7 +149,7 @@ imageRoutes.post('/npc/:id', async (req: Request, res: Response) => {
 
     const { data: campaign } = await supabaseAdmin
       .from('campaigns')
-      .select('image_generation_enabled')
+      .select('*')
       .eq('id', npc.campaign_id)
       .single()
 
@@ -189,7 +158,7 @@ imageRoutes.post('/npc/:id', async (req: Request, res: Response) => {
       return
     }
 
-    const prompt = buildNpcPortraitPrompt(npc)
+    const prompt = portraitPrompt(npc, gameModule(campaign).images)
     const url = await generateAndStore(npc.campaign_id, prompt, 'npc_portrait')
 
     await supabaseAdmin

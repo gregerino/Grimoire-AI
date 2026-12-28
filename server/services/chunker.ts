@@ -16,8 +16,14 @@ export async function parsePdfToChunks(
   filename: string
 ): Promise<Chunk[]> {
   const pdf = await getDocumentProxy(new Uint8Array(buffer))
-  const { text, totalPages } = await extractText(pdf, { mergePages: true })
-  const fullText = Array.isArray(text) ? text.join('\n\n') : text
+  const { text: pages } = await extractText(pdf, { mergePages: false })
+  // Where each page begins, so an excerpt can say which page it came from.
+  const starts: number[] = []
+  let fullText = ''
+  for (const page of pages) {
+    starts.push(fullText.length)
+    fullText += `${page}\n\n`
+  }
 
   if (!fullText.trim()) {
     throw new Error('PDF contains no extractable text')
@@ -31,13 +37,14 @@ export async function parsePdfToChunks(
 
   const docs = await splitter.createDocuments([fullText])
 
-  return docs.map((doc, i) => ({
-    content: doc.pageContent,
-    metadata: {
-      page_start: 1,
-      page_end: totalPages,
-      chunk_index: i,
-      filename,
-    },
-  }))
+  const pageAt = (position: number) => Math.max(1, starts.findLastIndex((start) => start <= position) + 1)
+  let from = 0
+  return docs.map((doc, i) => {
+    const start = Math.max(0, fullText.indexOf(doc.pageContent, from))
+    from = start + 1
+    return {
+      content: doc.pageContent,
+      metadata: { page_start: pageAt(start), page_end: pageAt(start + doc.pageContent.length - 1), chunk_index: i, filename },
+    }
+  })
 }

@@ -29,3 +29,6 @@ test-results
 *.sln
 *.sw?
 .vercel
+
+# Privata regelböcker och OCR. Får aldrig checkas in eller publiceras.
+private/

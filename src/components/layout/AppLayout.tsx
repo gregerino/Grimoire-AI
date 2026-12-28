@@ -1,9 +1,10 @@
 import { Link, Outlet, useMatch } from 'react-router-dom'
-import { BookOpen, LogOut, Shield } from 'lucide-react'
+import { BookOpen, LogOut, Settings, Shield } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { Avatar } from '@/components/ui/Avatar'
 import { LanguageSelect } from '@/components/ui/LanguageSelect'
 import { useTr } from '@/lib/i18n'
+import { useLeaveTheme } from '@/lib/theme'
 import { useAuthStore } from '@/stores/authStore'
 
 const iconLink = 'flex items-center gap-1.5 rounded-md p-2 text-sm text-stone transition-colors hover:text-parchment focus-ring'
@@ -11,6 +12,7 @@ const iconLink = 'flex items-center gap-1.5 rounded-md p-2 text-sm text-stone tr
 export function AppLayout() {
   const tr = useTr()
   const { user, signOut } = useAuthStore()
+  useLeaveTheme()
   // The play view has its own header and fills the screen.
   const playing = useMatch('/campaign/:id/play')
   if (playing) return <div className="bg-midnight"><Outlet /></div>
@@ -29,7 +31,10 @@ export function AppLayout() {
               <BookOpen className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
               <span className="hidden md:inline">{tr('Regelböcker', 'Rulebooks')}</span>
             </Link>
-            <Link to="/privacy" className={iconLink} aria-label={tr('Integritet och cookies', 'Privacy and cookies')}>
+            <Link to="/settings/ai" className={iconLink} aria-label={tr('Inställningar', 'Settings')}>
+              <Settings className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+            </Link>
+            <Link to="/privacy" className={`${iconLink} hidden sm:block`} aria-label={tr('Integritet och cookies', 'Privacy and cookies')}>
               <Shield className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
             </Link>
             <LanguageSelect className="mx-1" />

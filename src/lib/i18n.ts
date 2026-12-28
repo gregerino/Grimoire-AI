@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { CLASSES } from '@/games/last-standing/data'
+import { gameOrNull, hasFeature } from '@/games/registry'
 import type { TimeOfDay } from '@/types/database'
 
 // Language of menus and buttons only. The story is written in the campaign's
@@ -66,12 +68,18 @@ const CLASS_NAMES_SV: Record<string, string> = {
   paladin: 'Paladin', ranger: 'Jägare', rogue: 'Skurk', sorcerer: 'Besvärjare', warlock: 'Häxmästare', wizard: 'Trollkarl',
 }
 
-/** "Karlach · Barbar · Nivå 1", leaving out whatever is unknown. */
+export const classLabel = (name: string, translate: Tr) => translate(CLASS_NAMES_SV[name.toLowerCase()] ?? name, name)
+
+/** "Karlach · Barbar · Nivå 1" or "Vera · Smugglare", leaving out whatever is unknown. */
 export function characterLine(
-  c: { character_name: string | null; character_class: string | null; character_level: number },
+  c: { character_name: string | null; character_class: string | null; character_level: number; system_id?: string | null },
   translate: Tr,
 ): string {
   if (!c.character_name && !c.character_class) return ''
+  if (!hasFeature(gameOrNull({ system_id: c.system_id }), 'dnd-sheet')) {
+    const role = CLASSES.find((x) => x.label[1] === c.character_class)
+    return [c.character_name, role ? translate(...role.label) : c.character_class].filter(Boolean).join(' · ')
+  }
   const cls = c.character_class ? translate(CLASS_NAMES_SV[c.character_class.toLowerCase()] ?? c.character_class, c.character_class) : null
   return [c.character_name, cls, `${translate('Nivå', 'Level')} ${c.character_level}`].filter(Boolean).join(' · ')
 }

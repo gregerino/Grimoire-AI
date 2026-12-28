@@ -119,10 +119,19 @@ const OWNED: Route[] = [
   ['PATCH', `/sidekick/${id(17)}/level`, { level: 2 }],
   ['DELETE', `/sidekick/${id(17)}`],
   ['GET', `/story/${MINE}/threads`],
+  ['GET', `/game/${MINE}`],
+  ['POST', `/game/${MINE}/action`, { actionId: id(90), action: { type: 'scavenge' } }],
+  ['POST', `/game/${MINE}/roll`, { actionId: id(90) }],
+  ['POST', `/game/${MINE}/leave`, {}],
+  ['PATCH', `/rulebook/${id(19)}`, { system_id: 'dnd', kind: 'rules' }],
 ]
 /** Routes that need a login but touch nothing owned. */
 const LOGIN_ONLY: Route[] = [
   ['GET', '/pdf/last-error'],
+  ['GET', '/ai/usage'],
+  ['GET', '/ai/settings'],
+  ['PUT', '/ai/settings', { level: 'sparse' }],
+  ['POST', '/game', { system_id: 'dnd' }],
   ['POST', '/oracle/fate', { odds: '50/50', chaosFactor: 5 }],
   ['POST', '/oracle/event', {}],
   ['GET', '/tts/voices'],

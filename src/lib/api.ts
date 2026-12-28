@@ -1,4 +1,8 @@
-import type { PlayerThread } from '@/types/database'
+import type { Action, RollInput } from '@/games/last-standing/engine'
+import type { GameView, LogEntry } from '@/games/last-standing/view'
+import type { Bilingual } from '@/games/types'
+import type { AiLevel, AiSettings } from '@/lib/ai-levels'
+import type { BookKind, Campaign, PlayerThread } from '@/types/database'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
@@ -16,11 +20,61 @@ async function jsonFetch(url: string, options?: RequestInit) {
     headers: { 'Content-Type': 'application/json', ...options?.headers },
   })
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }))
-    throw new Error(err.error || 'Request failed')
+    throw new ApiError(res.status, await res.json().catch(() => ({ error: res.statusText })))
   }
   return res.json()
 }
+
+/** An answer that was not a success, with what the server said about it. */
+export class ApiError extends Error {
+  status: number
+  code: string | null
+  /** Set when a game rule said no, in both languages and with a printed page. */
+  rule: RuleNote | null
+  body: Record<string, unknown>
+  constructor(status: number, body: Record<string, unknown>) {
+    super(typeof body.error === 'string' ? body.error : 'Request failed')
+    this.status = status
+    this.code = typeof body.code === 'string' ? body.code : null
+    this.rule = Array.isArray(body.text) ? { text: body.text as unknown as Bilingual, page: (body.page as number | null) ?? null } : null
+    this.body = body
+  }
+}
+export interface RuleNote { text: Bilingual; page: number | null }
+
+// --- Games with rules calculated by the app ---
+
+export interface NewGameCampaign {
+  id: string; system_id: string; name: string; description: string; setting: string
+  character: unknown; rules: string[]; language: 'sv' | 'en'; ai_provider?: string
+}
+export const createGameCampaign = (input: NewGameCampaign): Promise<{ campaign: Campaign }> =>
+  jsonFetch(`${API_BASE}/game`, { method: 'POST', body: JSON.stringify(input) })
+export const getGame = (campaignId: string): Promise<{ game: GameView }> => jsonFetch(`${API_BASE}/game/${campaignId}`)
+
+const gameStep = (step: 'action' | 'roll' | 'leave') => (campaignId: string, body: object): Promise<{ game: GameView }> =>
+  jsonFetch(`${API_BASE}/game/${campaignId}/${step}`, { method: 'POST', body: JSON.stringify(body) })
+interface StepId { actionId: string; expectedVersion: number }
+export const gameAct: (campaignId: string, body: StepId & { action: Action }) => Promise<{ game: GameView }> = gameStep('action')
+export const gameRoll: (campaignId: string, body: StepId & RollInput & { rollId: string }) => Promise<{ game: GameView }> = gameStep('roll')
+export const gameLeave: (campaignId: string, body: { expectedVersion: number }) => Promise<{ game: GameView }> = gameStep('leave')
+
+// --- AI settings and use ---
+
+export interface UsageGroup {
+  provider: string; model: string; modelName: string; systemId: string | null; task: string
+  calls: number; failed: number; retries: number; withoutNumbers: number
+  input: number | null; cached: number | null; cacheWrite: number | null; output: number | null; reasoning: number | null; cost: number | null; medianMs: number | null
+}
+export interface UsageReport {
+  days: number; available: boolean; groups: UsageGroup[]
+  models: { provider: string; id: string; name: string; price: { input: number; cached: number; cacheWrite: number; output: number } | null; checked: string; source: string }[]
+}
+export const getUsage = (days: number): Promise<UsageReport> => jsonFetch(`${API_BASE}/ai/usage?days=${days}`)
+export interface AiSettingsReport { settings: AiSettings; models: { id: string; provider: string; name: string; budgets: Record<AiLevel, number> }[] }
+export const getAiSettings = (): Promise<AiSettingsReport> => jsonFetch(`${API_BASE}/ai/settings`)
+export const saveAiSettings = (settings: AiSettings): Promise<{ settings: AiSettings }> =>
+  jsonFetch(`${API_BASE}/ai/settings`, { method: 'PUT', body: JSON.stringify(settings) })
 
 // --- Sessions ---
 
@@ -49,10 +103,10 @@ export function summarizeSession(sessionId: string, campaignId: string, characte
   })
 }
 
-export function saveMessage(sessionId: string, campaignId: string, role: string, content: string) {
+export function saveMessage(sessionId: string, campaignId: string, role: string, content: string, turnId?: string) {
   return jsonFetch(`${API_BASE}/session/${sessionId}/message`, {
     method: 'POST',
-    body: JSON.stringify({ campaign_id: campaignId, role, content }),
+    body: JSON.stringify({ campaign_id: campaignId, role, content, turn_id: turnId }),
   })
 }
 
@@ -145,7 +199,11 @@ function sanitizeFilename(name: string): string {
 
 const CHUNK_SIZE = 5 * 1024 * 1024
 
-export async function uploadRulebook(file: File, userId: string) {
+export interface BookSorting { system_id: string | null; ruleset_version?: string | null; kind?: BookKind | null }
+export const sortRulebook = (id: string, sorting: BookSorting) =>
+  jsonFetch(`${API_BASE}/rulebook/${id}`, { method: 'PATCH', body: JSON.stringify(sorting) })
+
+export async function uploadRulebook(file: File, userId: string, sorting?: BookSorting) {
   const safeName = sanitizeFilename(file.name)
   const basePath = `${userId}/rulebooks/${Date.now()}-${safeName}`
 
@@ -171,6 +229,7 @@ export async function uploadRulebook(file: File, userId: string) {
       storage_path: basePath,
       filename: safeName,
       total_chunks: totalChunks > 1 ? totalChunks : undefined,
+      ...sorting,
     }),
   })
 }
@@ -529,12 +588,18 @@ export interface ChatRequest {
   history: { role: string; content: string }[]
   provider?: 'claude' | 'openai'
   ttsLanguage?: string
+  /** The same for every attempt at one turn, so it is answered only once. */
+  turnId?: string
 }
 
 export interface ChatHandlers {
   onChunk: (text: string) => void
   onGameState: (gs: GameState) => void
   onSuggestions: (suggestions: string[]) => void
+  /** Saved rolls and rules behind this part of the story. */
+  onMechanics?: (entries: LogEntry[]) => void
+  onGame?: (game: GameView) => void
+  onRuleNote?: (note: RuleNote) => void
   /** The reply arrived but could not be stored. */
   onSaveFailed: () => void
   onDone: () => void
@@ -554,11 +619,11 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
         history: request.history,
         ...(request.provider && { provider: request.provider }),
         ...(request.ttsLanguage && { ttsLanguage: request.ttsLanguage }),
+        ...(request.turnId && { turn_id: request.turnId }),
       }),
     })
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }))
-      throw new Error(err.error || 'Chat failed')
+      throw new ApiError(res.status, await res.json().catch(() => ({ error: 'Chat failed' })))
     }
     const reader = res.body?.getReader()
     if (!reader) throw new Error('No response stream')
@@ -579,7 +644,7 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
           handlers.onDone()
           return
         }
-        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string }
+        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string; mechanics?: LogEntry[]; game?: GameView; ruleNote?: RuleNote }
         try {
           event = JSON.parse(data)
         } catch {
@@ -590,6 +655,9 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
         if (event.suggestions) handlers.onSuggestions(event.suggestions)
         if (event.saveFailed) handlers.onSaveFailed()
         if (event.gameState) handlers.onGameState(event.gameState)
+        if (event.mechanics) handlers.onMechanics?.(event.mechanics)
+        if (event.game) handlers.onGame?.(event.game)
+        if (event.ruleNote) handlers.onRuleNote?.(event.ruleNote)
       }
     }
     throw new Error('The reply was cut off')

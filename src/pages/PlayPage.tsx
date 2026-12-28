@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Loader2, X } from 'lucide-react'
 import { AudioMixer } from '@/components/audio/AudioMixer'
 import { GoalsTab } from '@/components/campaign/tabs/GoalsTab'
@@ -16,7 +16,7 @@ import { LootReveal } from '@/components/loot/LootReveal'
 import { PdfLibrary } from '@/components/pdf/PdfLibrary'
 import { AreaNav } from '@/components/play/AreaNav'
 import { AreaPanel } from '@/components/play/AreaPanel'
-import { firstTab, type AreaId, type OpenPanel } from '@/components/play/areas'
+import { areasOf, firstTab, type AreaId, type OpenPanel } from '@/components/play/areas'
 import { CombatStartNotice } from '@/components/play/GameOverlays'
 import { GameSettings } from '@/components/play/GameSettings'
 import { NarrativePanel } from '@/components/play/NarrativePanel'
@@ -29,19 +29,25 @@ import { ChapterReader } from '@/components/session/ChapterReader'
 import { Button } from '@/components/ui/Button'
 import { LocationList } from '@/components/world/LocationList'
 import { ReputationPanel } from '@/components/world/ReputationPanel'
+import { gameOrNull, hasFeature } from '@/games/registry'
+import { gameUi } from '@/games/ui'
 import { useAudio } from '@/hooks/useAudio'
+import type { GameView } from '@/games/last-standing/view'
 import { useDraft } from '@/hooks/useDraft'
+import { shouldTell, useGame, whatHappened } from '@/hooks/useGame'
 import { usePlaySession } from '@/hooks/usePlaySession'
 import { useQuietMode } from '@/hooks/useQuietMode'
 import { useSpeech } from '@/hooks/useSpeech'
 import type { SttLanguage } from '@/hooks/useSpeechRecognition'
 import { useVisibleHeight } from '@/hooks/useVisibleHeight'
-import type { GameState } from '@/lib/api'
+import type { GameState, RuleNote } from '@/lib/api'
 import { useTr } from '@/lib/i18n'
 import { detectPendingRoll, diceDisplay } from '@/lib/narrative'
 import { cleanForSpeech } from '@/lib/speech-text'
+import { rememberedTheme, themeOf, usePageTheme } from '@/lib/theme'
 import { useAuthStore } from '@/stores/authStore'
 import type { AmbientType, MusicMood, SfxType } from '@/stores/audioStore'
+import { useCombatStore } from '@/stores/combatStore'
 import { useSpeechStore } from '@/stores/speechStore'
 import { useWorldStore } from '@/stores/worldStore'
 
@@ -54,6 +60,9 @@ export function PlayPage() {
   // The key gives each campaign its own state: nothing carries over.
   return <Play key={id} campaignId={id} userId={user.id} canChooseModel={user.email === MODEL_ADMIN} />
 }
+
+/** Tabs that look the same in every game. */
+const SHARED_TABS = { chapters: 1, quests: 1, goals: 1, notes: 1, locations: 1, npcs: 1, game: 1, audio: 1, memory: 1, library: 1 }
 
 interface PlayProps {
   campaignId: string
@@ -73,6 +82,10 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const [combatNotice, setCombatNotice] = useState(false)
   const opener = useRef<HTMLElement | null>(null)
 
+  const inCombat = useCombatStore((s) => s.inCombat)
+  const receiveGame = useRef<(game: GameView) => void>(() => {})
+  const receiveNote = useRef<(note: RuleNote) => void>(() => {})
+
   useVisibleHeight()
   useQuietMode()
 
@@ -82,8 +95,11 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const autoRead = useSpeechStore((s) => s.autoRead)
   const ttsLanguage = useSpeechStore((s) => s.ttsLanguage)
   const sttLang: SttLanguage = ttsLanguage === 'sv' ? 'sv-SE' : 'en-US'
-  const { playAmbient, playMusic, playSfx, stopAll: stopAudio, tryUnlock: unlockAudio } = useAudio()
+  const { playAmbient, playMusic, playSfx, stopAll: stopAudio, tryUnlock: unlockAudio } = useAudio(campaignId)
   const unspoken = useRef('')
+  const silence = useRef(stop)
+  useEffect(() => { silence.current = stop })
+  useEffect(() => () => silence.current(), [])
 
   const speakSoFar = useCallback((chunk: string) => {
     if (!speechEnabled || !autoRead) return
@@ -112,7 +128,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     if (state.combatStart) {
       setCombatNotice(true)
       // Beside the story only. On a phone the panel would cover it.
-      if (window.matchMedia('(min-width: 64rem)').matches) setPanel((open) => open ?? firstTab('combat'))
+      if (window.matchMedia('(min-width: 64rem)').matches) setPanel((open) => open ?? { area: 'combat', tab: 'tracker' })
     }
     if (state.audio?.ambient !== undefined) playAmbient(state.audio.ambient as AmbientType | null)
     if (state.audio?.music !== undefined) playMusic(state.audio.music as MusicMood | null)
@@ -123,8 +139,22 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
 
   const play = usePlaySession({
     campaignId, ttsLanguage, onStoryChunk: speakSoFar, onStoryDone: speakRest, onGameState,
+    onGame: useCallback((next: GameView) => receiveGame.current(next), []),
+    onRuleNote: useCallback((note: RuleNote) => receiveNote.current(note), []),
+    onTooLong: useCallback((text: string) => setInput((now) => now || text), [setInput]),
   })
   const { campaign, moment, messages, streaming } = play
+  const gameInfo = campaign ? gameOrNull(campaign) : null
+  const unknownGame = !!campaign && !gameInfo
+  usePageTheme(campaign ? themeOf(campaign) : rememberedTheme(campaignId))
+  const ui = gameInfo ? gameUi(gameInfo.id).play : undefined
+  const areas = areasOf(ui)
+  const rules = useGame(campaignId, hasFeature(gameInfo, 'rule-engine'), play.waitingForLateReply)
+  const { game } = rules
+  useEffect(() => {
+    receiveGame.current = rules.receive
+    receiveNote.current = rules.note
+  }, [rules.receive, rules.note])
 
   const currentLocationId = campaign?.current_location_id ?? null
   useEffect(() => {
@@ -158,6 +188,26 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     if (sent) setRollInput('')
   }
 
+  // --- Games with saved rolls ---
+  const tell = (from = game) => {
+    // A turn that is saved but unanswered is continued, not sent once more.
+    if (messages[messages.length - 1]?.role === 'user') void play.retry()
+    else if (from) void send([...new Set(whatHappened(from).map((title) => tr(...title)))].join('. '))
+  }
+  const afterStep = async (step: Promise<GameView | null>) => {
+    const before = game
+    const after = await step
+    if (before && after && shouldTell(before, after)) tell(after)
+  }
+  const playProps = game && {
+    game,
+    busy: rules.busy || streaming || play.ending,
+    act: (action: Parameters<typeof rules.act>[0]) => void afterStep(rules.act(action)),
+    roll: (input: Parameters<typeof rules.roll>[0]) => { playSfx('dice_roll'); void afterStep(rules.roll(input)) },
+    leave: () => void rules.leave(),
+    tell: () => tell(),
+  }
+
   const begin = () =>
     void send(moment?.kind === 'new' ? tr('Jag är redo. Berättelsen kan börja.', 'I am ready. Let the story begin.') : tr('Jag fortsätter där vi var.', 'I continue from where we were.'))
 
@@ -184,7 +234,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     // Back to the word or button that opened the panel.
     requestAnimationFrame(() => opener.current?.isConnected && opener.current.focus())
   }, [])
-  const toggleArea = (area: AreaId) => (panel?.area === area ? closePanel() : openPanel(firstTab(area)))
+  const toggleArea = (area: AreaId) => (panel?.area === area ? closePanel() : openPanel(firstTab(areas, area)))
 
   const openNpc = (npcId: string) => {
     openPanel({ area: 'world', tab: 'npcs' })
@@ -208,11 +258,22 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const lootSound = useCallback(() => playSfx('loot_pickup'), [playSfx])
 
   const lastMessage = messages[messages.length - 1]
-  const pendingRoll = !streaming && lastMessage?.role === 'assistant' ? detectPendingRoll(lastMessage.content) : null
+  const pendingRoll = !ui && !streaming && lastMessage?.role === 'assistant' ? detectPendingRoll(lastMessage.content) : null
+
+  if (unknownGame) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4 px-5 py-16" role="alert">
+        <h1 className="font-display text-3xl text-parchment">{campaign.name}</h1>
+        <p className="text-lg text-parchment-dark">{tr('Kampanjen hör till ett spel, eller en regelversion, som inte finns i den här versionen av Grimoire. Inget har ändrats.', 'This campaign belongs to a game, or a version of its rules, that is not in this version of Grimoire. Nothing has changed.')}</p>
+        <Link to="/dashboard?game=all" className="text-gold underline underline-offset-4 focus-ring">{tr('Alla kampanjer', 'All campaigns')}</Link>
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-[var(--app-height,100dvh)] flex-col overflow-hidden">
       <SceneHeader
+        showHealth={!ui}
         campaign={campaign}
         moment={moment}
         canEnd={!!play.session && messages.length > 0 && !streaming}
@@ -226,8 +287,10 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
         }}
       />
 
+      {ui && game && <Suspense fallback={null}><ui.Status game={game} onOpen={() => openPanel(firstTab(areas, 'character'))} /></Suspense>}
+
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <AreaNav active={panel?.area ?? null} onSelect={toggleArea} />
+        <AreaNav areas={areas} inCombat={ui ? !!game?.survivor.encounter : inCombat} active={panel?.area ?? null} onSelect={toggleArea} />
 
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {chapter && campaign ? (
@@ -249,7 +312,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
             <>
               {campaign && (
                 <SceneImage
-                  campaignId={campaignId}
+                  campaign={campaign}
                   src={moment?.place?.imageUrl ?? null}
                   size={messages.length < 2 ? 'large' : messages.length < 6 ? 'small' : 'none'}
                   beside={!panel}
@@ -281,7 +344,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                   <SceneIntro campaign={campaign} moment={moment} disabled={streaming} onBegin={begin} onReadDiary={openChapter} />
                 )}
 
-                {combatNotice && <CombatStartNotice onDone={() => setCombatNotice(false)} onOpen={() => openPanel(firstTab('combat'))} />}
+                {combatNotice && <CombatStartNotice onDone={() => setCombatNotice(false)} onOpen={() => openPanel(firstTab(areas, 'combat'))} />}
 
                 {loot && (
                   <LootReveal items={loot.lootFound ?? []} currency={loot.currencyFound} onClose={closeLoot} onPlaySfx={lootSound} />
@@ -296,8 +359,18 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                   </div>
                 )}
 
+                {rules.notice && (
+                  <div role="alert" className="flex items-start gap-3 border-t border-gold/40 bg-dark-navy px-4 py-2 text-base text-parchment md:px-10">
+                    <span className="flex-1">{tr(...rules.notice.text)}{rules.notice.page != null && ` ${tr('Se s.', 'See p.')} ${rules.notice.page}.`}</span>
+                    {ui && !game && <Button size="sm" variant="outline" onClick={() => { rules.dismiss(); void rules.reload() }}>{tr('Försök igen', 'Try again')}</Button>}
+                    <button onClick={rules.dismiss} className="rounded p-0.5 focus-ring" aria-label={tr('Stäng meddelandet', 'Dismiss message')}><X className="h-4 w-4" aria-hidden="true" /></button>
+                  </div>
+                )}
+                {ui && playProps && <Suspense fallback={null}><ui.Tray {...playProps} /></Suspense>}
+
                 {campaign && moment && (
                   <PlayerInput
+                    manualRoll={!ui}
                     input={input}
                     onInputChange={setInput}
                     onSend={() => void say()}
@@ -317,7 +390,8 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
         </main>
 
         {panel && campaign && (
-          <AreaPanel panel={panel} onChange={(next) => { setFocusNpcId(null); setGoalDraft(null); setPanel(next) }} onClose={closePanel}>
+          <AreaPanel areas={areas} panel={panel} onChange={(next) => { setFocusNpcId(null); setGoalDraft(null); setPanel(next) }} onClose={closePanel}>
+            {ui && playProps && !(panel.tab in SHARED_TABS) && <Suspense fallback={null}><ui.Panel {...playProps} tab={panel.tab} /></Suspense>}
             {panel.tab === 'sheet' && <CharacterPanel campaignId={campaignId} />}
             {panel.tab === 'inventory' && <InventoryTab campaignId={campaignId} />}
             {panel.tab === 'companions' && <SidekickTab campaignId={campaignId} partyLevel={campaign.character_level} />}

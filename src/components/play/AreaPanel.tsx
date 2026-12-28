@@ -2,9 +2,10 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useTr } from '@/lib/i18n'
-import { AREAS, areaTabs, type OpenPanel } from './areas'
+import { areaTabs, type Areas, type OpenPanel } from './areas'
 
 interface Props {
+  areas: Areas
   panel: OpenPanel
   onChange: (panel: OpenPanel) => void
   onClose: () => void
@@ -12,11 +13,11 @@ interface Props {
 }
 
 /** Beside the story when there is room, a full page on phones. */
-export function AreaPanel({ panel, onChange, onClose, children }: Props) {
+export function AreaPanel({ areas, panel, onChange, onClose, children }: Props) {
   const tr = useTr()
   const wide = useMediaQuery('(min-width: 48rem)')
   const ref = useRef<HTMLElement>(null)
-  const tabs = areaTabs(panel.area)
+  const tabs = areaTabs(areas, panel.area)
 
   // On phones the panel covers the page, so focus moves into it.
   useEffect(() => {
@@ -38,7 +39,7 @@ export function AreaPanel({ panel, onChange, onClose, children }: Props) {
       tabIndex={-1}
       role={wide ? undefined : 'dialog'}
       aria-modal={wide ? undefined : true}
-      aria-label={tr(...AREAS[panel.area].label)}
+      aria-label={tr(...areas[panel.area].label)}
       onKeyDown={(e) => {
         // Dialogs opened from the panel handle Escape themselves.
         if (e.key === 'Escape' && ref.current?.contains(e.target as Node)) onClose()
@@ -46,7 +47,7 @@ export function AreaPanel({ panel, onChange, onClose, children }: Props) {
       className="fixed inset-0 z-40 flex min-w-0 flex-col bg-dark-navy outline-none md:static md:z-10 md:w-[22rem] md:shrink-0 md:border-l md:border-navy/70 lg:w-[25rem]"
     >
       <div className="flex items-center justify-between px-5 pb-1 pt-4">
-        <h2 className="font-display text-xl text-parchment">{tr(...AREAS[panel.area].label)}</h2>
+        <h2 className="font-display text-xl text-parchment">{tr(...areas[panel.area].label)}</h2>
         <button onClick={onClose} className="-mr-2 rounded-md p-2 text-stone hover:text-parchment focus-ring" aria-label={tr('Stäng', 'Close')}>
           <X className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
         </button>

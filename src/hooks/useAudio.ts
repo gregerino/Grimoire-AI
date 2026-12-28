@@ -45,7 +45,16 @@ function createLoop(src: string): Howl {
   return howl
 }
 
-export function useAudio() {
+/** Music resumes after a reload, but never in another campaign. */
+function sameCampaign(campaignId: string): boolean {
+  try {
+    const same = localStorage.getItem('grimoire-audio-campaign') === campaignId
+    localStorage.setItem('grimoire-audio-campaign', campaignId)
+    return same
+  } catch { return false }
+}
+
+export function useAudio(campaignId: string) {
   const ambientRef = useRef<Howl | null>(null)
   const musicRef = useRef<Howl | null>(null)
   const ambientKeyRef = useRef<AmbientType | null>(null)
@@ -157,7 +166,13 @@ export function useAudio() {
     }
   }, [setCurrentAmbient, setCurrentMusic])
 
+  const mineRef = useRef<boolean | null>(null)
   useEffect(() => {
+    if (mineRef.current === null) {
+      mineRef.current = sameCampaign(campaignId)
+      if (!mineRef.current) { setCurrentAmbient(null); setCurrentMusic(null) }
+    }
+    if (!mineRef.current) { resumedRef.current = true; return }
     if (!unlocked || resumedRef.current) return
     resumedRef.current = true
     if (storedAmbient && !ambientRef.current && !ambientMuted) {
@@ -168,7 +183,7 @@ export function useAudio() {
       musicKeyRef.current = storedMusic
       crossfade(musicRef, MUSIC_PATHS[storedMusic], effectiveMusic)
     }
-  }, [unlocked, storedAmbient, storedMusic, ambientMuted, musicMuted, crossfade, effectiveAmbient, effectiveMusic])
+  }, [campaignId, setCurrentAmbient, setCurrentMusic, unlocked, storedAmbient, storedMusic, ambientMuted, musicMuted, crossfade, effectiveAmbient, effectiveMusic])
 
   useEffect(() => {
     return () => {

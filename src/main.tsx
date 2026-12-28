@@ -9,8 +9,10 @@ import '@fontsource/source-sans-3/400.css'
 import '@fontsource/source-sans-3/600.css'
 import './index.css'
 import App from './App'
+import { startTheme } from './lib/theme'
 
 initSentry()
+startTheme(window.location.pathname, window.location.search)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

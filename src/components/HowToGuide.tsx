@@ -2,14 +2,18 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Modal } from '@/components/ui/Modal'
 import { BookOpen, Brain, ChevronDown, Map, Mic, Package, Scroll, Search, Swords, Target, X, type LucideIcon } from 'lucide-react'
+import { hasFeature } from '@/games/registry'
+import type { GameInfo } from '@/games/types'
 import { useTr } from '@/lib/i18n'
 
 interface Props {
   open: boolean
   onClose: () => void
+  game: GameInfo | null
 }
 
-const sections: { icon: LucideIcon; title: [sv: string, en: string]; description: [sv: string, en: string] }[] = [
+interface Topic { icon: LucideIcon; title: [sv: string, en: string]; description: [sv: string, en: string] }
+const sections: Topic[] = [
   {
     icon: Scroll,
     title: ['Fortsätt spela', 'Continue playing'],
@@ -60,7 +64,7 @@ const sections: { icon: LucideIcon; title: [sv: string, en: string]; description
   },
   {
     icon: Brain,
-    title: ['DM-minne', 'DM memory'],
+    title: ['Spelledarens minne', "Game master's memory"],
     description: [
       'Spelledarens egna minnen finns i inställningarna. De kan avslöja sådant din karaktär inte vet.',
       'The DM\'s own memories are in the settings. They can reveal things your character does not know.',
@@ -84,6 +88,26 @@ const sections: { icon: LucideIcon; title: [sv: string, en: string]; description
   },
 ]
 
+/** In games where the app keeps the rules, these replace the topics with the same Swedish title. */
+const RULE_TOPICS: Topic[] = [
+  {
+    icon: Swords,
+    title: ['Slag och regler', 'Rolls and rules'],
+    description: [
+      'Ett slag visas ovanför textfältet med tärning och bonus. Låt appen slå eller skriv in dina egna tärningar. Under svaret kan du öppna Så avgjordes det och se uträkningen och sidan i boken.',
+      'A roll is shown above the text field with its dice and bonus. Let the app roll or enter your own dice. Below the answer you can open How it was decided to see the calculation and the page in the book.',
+    ],
+  },
+  {
+    icon: Package,
+    title: ['Utrustning', 'Inventory'],
+    description: [
+      'Hälsa, ammunition och material räknas av appen. Under Överlevare laddar du om, tillverkar, bygger och köper uppgraderingar.',
+      'Health, ammunition and materials are counted by the app. Under Survivor you reload, craft, build and buy upgrades.',
+    ],
+  },
+]
+
 function highlight(text: string, query: string): ReactNode {
   if (!query.trim()) return text
   const idx = text.toLowerCase().indexOf(query.toLowerCase())
@@ -97,7 +121,7 @@ function highlight(text: string, query: string): ReactNode {
   )
 }
 
-export function HowToGuide({ open, onClose }: Props) {
+export function HowToGuide({ open, onClose, game }: Props) {
   const tr = useTr()
   const [query, setQuery] = useState('')
   const [openTitles, setOpenTitles] = useState<Set<string>>(new Set())
@@ -112,11 +136,12 @@ export function HowToGuide({ open, onClose }: Props) {
   const isSearching = query.trim().length > 0
 
   const filtered = useMemo(() => {
-    const texts = sections.map((s) => ({ icon: s.icon, title: tr(...s.title), description: tr(...s.description) }))
+    const own = hasFeature(game, 'rule-engine') ? RULE_TOPICS : []
+    const texts = [...own, ...sections.filter((s) => !own.some((o) => o.title[0] === s.title[0]))].map((s) => ({ icon: s.icon, title: tr(...s.title), description: tr(...s.description) }))
     if (!isSearching) return texts
     const q = query.trim().toLowerCase()
     return texts.filter((s) => s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q))
-  }, [query, isSearching, tr])
+  }, [query, isSearching, tr, game])
 
   const toggle = (title: string) => {
     setOpenTitles((prev) => {

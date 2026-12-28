@@ -1,7 +1,10 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { callerId } from '../lib/auth'
-import { resolveProvider, createCompletion } from '../lib/ai-provider'
+import { hasFeature } from '../../src/games/registry'
+import { gameModule } from '../games'
+import { askModel, resolveProvider } from '../lib/ai'
+import { TASK_OUTPUT } from '../lib/budget'
 
 export const tavernRoutes = Router()
 
@@ -33,23 +36,25 @@ tavernRoutes.post('/generate', async (req: Request, res: Response) => {
       return
     }
 
-    const provider = resolveProvider(callerId(res))
-
-    const { data: campaign } = await supabaseAdmin
-      .from('campaigns')
-      .select('setting')
-      .eq('id', campaign_id)
-      .single()
+    const { data: campaign } = await supabaseAdmin.from('campaigns').select('*').eq('id', campaign_id).single()
+    const game = gameModule(campaign)
+    if (!hasFeature(game.info, 'tavern-tools')) {
+      res.status(400).json({ error: 'Not part of this game', code: 'wrong_game' })
+      return
+    }
+    const provider = resolveProvider(callerId(res), campaign.ai_provider ?? 'claude')
 
     const setting = campaign?.setting || 'Standard fantasy'
     const region = region_name || setting
 
-    const text = await createCompletion({
+    const { text } = await askModel({
+      task: 'tavern',
       provider,
-      maxTokens: 1024,
+      context: { userId: callerId(res), campaignId: campaign_id, systemId: game.info.id },
+      maxOutput: TASK_OUTPUT.tavern,
       messages: [{
         role: 'user',
-        content: `Generate a unique fantasy tavern for the region "${region}" in a ${setting} setting. Include:
+        text: `Generate a unique fantasy tavern for the region "${region}" in a ${setting} setting. Include:
 
 * A creative name with a connection to the region
 * A short atmospheric description (2-3 sentences)

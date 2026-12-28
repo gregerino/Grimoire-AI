@@ -12,6 +12,7 @@ const post = (path: string, body: unknown) => fetch(MOCK + path, { method: 'POST
 export const reset = (tables: Tables, migrated = true) => post('/control/reset', { tables, migrated })
 export const reply = (text: string, state?: object) =>
   post('/control/reply', { text: state ? `${text}\n\`\`\`gamestate\n${JSON.stringify(state)}\n\`\`\`` : text })
+export const delayReplies = (ms: number) => post('/control/delay', { ms })
 export const state = async (): Promise<State> => (await fetch(`${MOCK}/control/state`)).json()
 
 export const uuid = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { Suspense, useState, useEffect, useCallback } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { Play, ArrowLeft, User, Swords, ScrollText, Package, FileText, Pencil, Trash2, BookOpen, Brain, Shield, StickyNote, HelpCircle, Target, Users, type LucideIcon } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
@@ -20,10 +20,14 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ChapterList } from '@/components/session/ChapterList'
 import { HowToGuide } from '@/components/HowToGuide'
 import { listSessions } from '@/lib/api'
+import { gameOrNull, hasFeature } from '@/games/registry'
+import { gameUi } from '@/games/ui'
+import { useGame } from '@/hooks/useGame'
 import { characterLine, useTr } from '@/lib/i18n'
+import { rememberedTheme, themeOf, usePageTheme } from '@/lib/theme'
 import type { Campaign, Session } from '@/types/database'
 
-type Tab = 'overview' | 'character' | 'npcs' | 'sidekicks' | 'quests' | 'goals' | 'inventory' | 'library' | 'sessions' | 'memory' | 'notes'
+type Tab = 'journal' | 'overview' | 'character' | 'npcs' | 'sidekicks' | 'quests' | 'goals' | 'inventory' | 'library' | 'sessions' | 'memory' | 'notes'
 
 const tabs: { id: Tab; label: [sv: string, en: string]; icon: LucideIcon }[] = [
   { id: 'overview', label: ['Översikt', 'Overview'], icon: User },
@@ -52,6 +56,20 @@ export function CampaignPage() {
   const [showDelete, setShowDelete] = useState(false)
   const [sessions, setSessions] = useState<Session[]>([])
   const [showHowTo, setShowHowTo] = useState(false)
+
+  usePageTheme(campaign ? themeOf(campaign) : rememberedTheme(id))
+  const game = campaign ? gameOrNull(campaign) : null
+  const isDnd = hasFeature(game, 'dnd-sheet')
+  const play = game ? gameUi(game.id).play : undefined
+  const rules = useGame(id ?? '', !!id && hasFeature(game, 'rule-engine'), null)
+  const shownTabs: typeof tabs = !play ? tabs : [
+    ...tabs.filter((t) => !['sidekicks', 'inventory'].includes(t.id)).map((t): typeof t =>
+      t.id === 'character' ? { ...t, label: play.character.label } : t.id === 'sessions' ? { ...t, label: ['Kapitel', 'Chapters'] } : t.id === 'memory' ? { ...t, label: ['Spelledarens minne', "Game master's memory"] } : t),
+    { id: 'journal', label: play.diary.label, icon: BookOpen },
+  ]
+  const gamePanel = (tab: string) => play && (rules.game
+    ? <Suspense fallback={<SkeletonList rows={3} />}><play.Panel tab={tab} game={rules.game} busy={rules.busy} act={(a) => void rules.act(a)} roll={(r) => void rules.roll(r)} leave={() => void rules.leave()} tell={() => navigate(`/campaign/${id}/play`)} /></Suspense>
+    : <SkeletonList rows={3} />)
 
   const fetchSessions = useCallback(async () => {
     if (!id) return
@@ -95,6 +113,14 @@ export function CampaignPage() {
   )
   if (!campaign) return <div className="flex h-64 items-center justify-center text-gray-500">{tr('Kampanjen hittades inte', 'Campaign not found')}</div>
 
+  if (!game) return (
+    <div className="mx-auto max-w-xl space-y-4 px-5 py-16" role="alert">
+      <h1 className="font-display text-3xl text-parchment">{campaign.name}</h1>
+      <p className="text-lg text-parchment-dark">{tr('Kampanjen hör till ett spel, eller en regelversion, som inte finns i den här versionen av Grimoire. Inget har ändrats.', 'This campaign belongs to a game, or a version of its rules, that is not in this version of Grimoire. Nothing has changed.')}</p>
+      <Link to="/dashboard?game=all" className="text-gold underline underline-offset-4 focus-ring">{tr('Alla kampanjer', 'All campaigns')}</Link>
+    </div>
+  )
+
   const status = { active: tr('Pågår', 'Active'), paused: tr('Pausad', 'Paused'), completed: tr('Avslutad', 'Finished') }[campaign.status]
 
   return (
@@ -113,7 +139,7 @@ export function CampaignPage() {
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 flex-1 basis-64">
           <h1 className="font-display text-3xl leading-tight text-parchment [overflow-wrap:anywhere]">{campaign.name}</h1>
-          <p className="mt-1 text-base text-stone">{[characterLine(campaign, tr), status].filter(Boolean).join(' · ')}</p>
+          <p className="mt-1 text-base text-stone">{[game.name, characterLine(campaign, tr), status].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="flex items-center gap-1">
           <button onClick={() => setShowEdit(true)} className="rounded-md p-2 text-stone hover:text-parchment focus-ring" aria-label={tr('Redigera kampanj', 'Edit campaign')}>
@@ -130,7 +156,7 @@ export function CampaignPage() {
       </div>
 
       <div className="mb-6 flex flex-wrap gap-x-5 border-b border-navy" role="tablist" aria-label={tr('Kampanjens delar', 'Campaign sections')}>
-        {tabs.map(({ id: tab, label, icon: Icon }) => (
+        {shownTabs.map(({ id: tab, label, icon: Icon }) => (
           <button
             key={tab}
             role="tab"
@@ -149,7 +175,9 @@ export function CampaignPage() {
       {/* Tab content */}
       <div id="campaign-tab-panel" role="tabpanel" aria-labelledby={`campaign-tab-${activeTab}`}>
         {activeTab === 'overview' && <OverviewTab campaign={campaign} />}
-        {activeTab === 'character' && <CharacterPanel campaignId={id} />}
+        {rules.notice && <p role="alert" className="mb-4 text-parchment">{tr(...rules.notice.text)}{rules.notice.page != null && ` ${tr('Se s.', 'See p.')} ${rules.notice.page}.`}</p>}
+        {activeTab === 'character' && (isDnd ? <CharacterPanel campaignId={id} /> : gamePanel('survivor'))}
+        {activeTab === 'journal' && gamePanel('journal')}
         {activeTab === 'npcs' && <NpcTab campaignId={id} onOpenChapter={openChapter} />}
         {activeTab === 'sidekicks' && <SidekickTab campaignId={id} partyLevel={campaign.character_level} />}
         {activeTab === 'quests' && <QuestTab campaignId={id} />}
@@ -173,14 +201,14 @@ export function CampaignPage() {
       <ConfirmDialog
         open={showDelete}
         title={tr('Radera kampanjen?', 'Delete the campaign?')}
-        message={tr('Kampanjen och allt i den försvinner: dagbok, personer, uppdrag och utrustning. Det går inte att ångra.', 'The campaign and everything in it is removed: diary, people, quests and inventory. This cannot be undone.')}
+        message={tr('Kampanjen och allt i den försvinner: karaktär, dagbok, personer, uppdrag och utrustning. Det går inte att ångra.', 'The campaign and everything in it is removed: character, diary, people, quests and inventory. This cannot be undone.')}
         confirmLabel={tr('Radera', 'Delete')}
         danger
         onConfirm={handleDelete}
         onCancel={() => setShowDelete(false)}
       />
 
-      <HowToGuide open={showHowTo} onClose={() => setShowHowTo(false)} />
+      <HowToGuide game={game} open={showHowTo} onClose={() => setShowHowTo(false)} />
     </div>
   )
 }

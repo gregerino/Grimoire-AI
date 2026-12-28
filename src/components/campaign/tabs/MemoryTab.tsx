@@ -99,7 +99,7 @@ export function MemoryTab({ campaignId }: Props) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Brain className="h-4 w-4 text-gold" />
-          <h3 className="text-sm font-medium text-parchment">{tr('DM-minne', 'DM memory')}</h3>
+          <h3 className="text-sm font-medium text-parchment">{tr('Spelledarens minne', "Game master's memory")}</h3>
           <span className="text-xs text-gray-500">({memories.length})</span>
         </div>
         <button
@@ -112,7 +112,7 @@ export function MemoryTab({ campaignId }: Props) {
       </div>
 
       <p className="text-xs text-gray-500 leading-relaxed">
-        {tr('Spelledaren använder minnena för att hålla ihop berättelsen. Rätta dem eller lägg till det som är viktigt.', 'The DM uses these memories to keep the story consistent. Correct them or add what matters.')}
+        {tr('Spelledaren använder minnena för att hålla ihop berättelsen. Rätta dem eller lägg till det som är viktigt.', 'The game master uses these memories to keep the story consistent. Correct them or add what matters.')}
       </p>
 
       {/* Filter bar */}
@@ -137,7 +137,7 @@ export function MemoryTab({ campaignId }: Props) {
           <textarea
             className={inputClass + ' resize-none'}
             rows={3}
-            placeholder={tr('Vad ska spelledaren komma ihåg?', 'What should the DM remember?')}
+            placeholder={tr('Vad ska spelledaren komma ihåg?', 'What should the game master remember?')}
             value={form.content}
             onChange={(e) => setForm({ ...form, content: e.target.value })}
             required

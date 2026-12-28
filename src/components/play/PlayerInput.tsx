@@ -6,6 +6,8 @@ import { useTr } from '@/lib/i18n'
 import type { SttLanguage } from '@/hooks/useSpeechRecognition'
 
 interface Props {
+  /** False in games where the app holds the waiting roll itself. */
+  manualRoll: boolean
   input: string
   onInputChange: (value: string) => void
   onSend: () => void
@@ -23,7 +25,7 @@ interface Props {
 const noop = () => {}
 
 export function PlayerInput({
-  input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, pendingRoll, suggestions, streaming, sttLang, onSttTranscript,
+  manualRoll, input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, pendingRoll, suggestions, streaming, sttLang, onSttTranscript,
 }: Props) {
   const tr = useTr()
   const field = useRef<HTMLTextAreaElement>(null)
@@ -31,7 +33,7 @@ export function PlayerInput({
   const [listening, setListening] = useState(false)
   /** A suggestion waiting for an answer because there is already a draft. */
   const [conflict, setConflict] = useState<string | null>(null)
-  const showRoll = rollOpen || !!pendingRoll || !!rollInput
+  const showRoll = manualRoll && (rollOpen || !!pendingRoll || !!rollInput)
 
   // Size follows the text however it got there: typing, voice or a suggestion.
   useEffect(() => {
@@ -124,7 +126,7 @@ export function PlayerInput({
               listening ? 'border-blood-light' : 'border-navy hover:border-dusk'
             }`}
           />
-          <button
+          {manualRoll && <button
             onClick={() => setRollOpen((v) => !v)}
             aria-label={tr('Tärningsslag', 'Dice roll')}
             aria-expanded={showRoll}
@@ -133,7 +135,7 @@ export function PlayerInput({
             }`}
           >
             <Dices className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-          </button>
+          </button>}
           <MicButton lang={sttLang} disabled={streaming} onTranscript={onSttTranscript} onInterim={noop} onListeningChange={setListening} />
           <button
             onClick={onSend}

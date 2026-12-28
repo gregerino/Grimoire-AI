@@ -4,7 +4,9 @@ import { getCharacterSheet, syncCharacterFromDndb, deleteCharacterSheet } from '
 import { openDndbSheet } from '@/lib/dndb-window'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import type { Campaign } from '@/types/database'
-import { useTr } from '@/lib/i18n'
+import { gameOrNull, hasFeature } from '@/games/registry'
+import { classLabel, useTr } from '@/lib/i18n'
+import { CLASSES } from '@/games/last-standing/data'
 
 interface Props {
   campaign: Campaign
@@ -12,6 +14,8 @@ interface Props {
 
 export function OverviewTab({ campaign }: Props) {
   const tr = useTr()
+  const isDnd = hasFeature(gameOrNull(campaign), 'dnd-sheet')
+  const role = CLASSES.find((c) => c.label[1] === campaign.character_class)
   const [dndbId, setDndbId] = useState<string | null>(null)
   const [loadingSheet, setLoadingSheet] = useState(true)
   const [syncing, setSyncing] = useState(false)
@@ -21,6 +25,7 @@ export function OverviewTab({ campaign }: Props) {
   const [error, setError] = useState<string | null>(null)
 
   const fetchDndbStatus = useCallback(async () => {
+    if (!isDnd) return
     setLoadingSheet(true)
     try {
       const { character } = await getCharacterSheet(campaign.id)
@@ -29,7 +34,7 @@ export function OverviewTab({ campaign }: Props) {
       setDndbId(null)
     }
     setLoadingSheet(false)
-  }, [campaign.id])
+  }, [campaign.id, isDnd])
 
   useEffect(() => {
     fetchDndbStatus()
@@ -75,13 +80,13 @@ export function OverviewTab({ campaign }: Props) {
           <Stat
             icon={<Swords className="h-4 w-4 text-gold" />}
             label={tr('Klass', 'Class')}
-            value={campaign.character_class || '—'}
+            value={(isDnd ? campaign.character_class && classLabel(campaign.character_class, tr) : role ? tr(...role.label) : campaign.character_class) || '—'}
           />
-          <Stat
+          {isDnd && <Stat
             icon={<ScrollText className="h-4 w-4 text-gold" />}
             label={tr('Nivå', 'Level')}
             value={String(campaign.character_level)}
-          />
+          />}
           <Stat
             icon={<MapPin className="h-4 w-4 text-gold" />}
             label={tr('Värld', 'Setting')}
@@ -91,7 +96,7 @@ export function OverviewTab({ campaign }: Props) {
       </div>
 
       {/* D&D Beyond sync */}
-      {!loadingSheet && (
+      {isDnd && !loadingSheet && (
         <div className="rounded-xl border border-navy bg-dark-navy p-5">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-medium uppercase tracking-wider text-gold">
@@ -202,13 +207,13 @@ export function OverviewTab({ campaign }: Props) {
       )}
 
       {/* Stats row */}
-      <div className="grid grid-cols-3 gap-4">
-        <div className="rounded-xl border border-navy bg-dark-navy p-4 text-center">
+      <div className={`grid gap-4 ${isDnd ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        {isDnd && <div className="rounded-xl border border-navy bg-dark-navy p-4 text-center">
           <div className="text-2xl font-bold text-parchment">{campaign.character_level}</div>
           <div className="text-xs text-gray-500">{tr('Nivå', 'Level')}</div>
-        </div>
+        </div>}
         <div className="rounded-xl border border-navy bg-dark-navy p-4 text-center">
-          <div className="text-2xl font-bold text-parchment capitalize">{campaign.status}</div>
+          <div className="text-2xl font-bold text-parchment">{{ active: tr('Pågår', 'Active'), paused: tr('Pausad', 'Paused'), completed: tr('Avslutad', 'Finished') }[campaign.status]}</div>
           <div className="text-xs text-gray-500">{tr('Status', 'Status')}</div>
         </div>
         <div className="rounded-xl border border-navy bg-dark-navy p-4 text-center">

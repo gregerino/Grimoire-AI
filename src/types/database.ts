@@ -30,6 +30,19 @@ export interface Campaign {
   status: 'active' | 'paused' | 'completed'
   created_at: string
   updated_at: string
+  // Missing until migration 019 has run. Read them through src/games/registry.ts.
+  system_id?: string | null
+  ruleset_version?: string | null
+  schema_version?: number | null
+  game_settings?: GameSettings | null
+  scene_motif?: string | null
+}
+
+export interface GameSettings {
+  /** Ids of the optional and house rules in use. */
+  rules?: string[]
+  /** Language of the story. English when missing. */
+  language?: 'sv' | 'en'
 }
 
 export interface Session {
@@ -42,6 +55,9 @@ export interface Session {
   /** Short "last time" text. Missing until migration 018 has run. */
   recap?: string | null
   open_question?: string | null
+  /** Summary of the older part of a long session. Missing until migration 019. */
+  scene_memory?: string | null
+  scene_memory_until?: string | null
 }
 
 export interface Npc {
@@ -205,7 +221,12 @@ export interface Rulebook {
   storage_path: string
   status: 'processing' | 'indexed' | 'error'
   created_at: string
+  // Missing until migration 019 has run. Null: the player has not said.
+  system_id?: string | null
+  ruleset_version?: string | null
+  kind?: BookKind | null
 }
+export type BookKind = 'rules' | 'adventure' | 'house_rules'
 
 export interface RagResult {
   content: string

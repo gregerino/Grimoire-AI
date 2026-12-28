@@ -2,7 +2,10 @@ import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { callerId } from '../lib/auth'
 import { withRetry } from '../lib/retry'
-import { openai, resolveProvider, createCompletion } from '../lib/ai-provider'
+import { hasFeature } from '../../src/games/registry'
+import { gameModule } from '../games'
+import { openai, askModel, resolveProvider } from '../lib/ai'
+import { TASK_OUTPUT } from '../lib/budget'
 import { resolveFateRoll, type FateResult } from '../../src/lib/fate-chart'
 
 export const lootRoutes = Router()
@@ -43,12 +46,18 @@ lootRoutes.post('/generate', async (req: Request, res: Response) => {
   try {
     const { campaign_id, monster_name, monster_cr, context, chaos_factor = 5 } = req.body
 
-    const provider = resolveProvider(callerId(res))
-
     if (!campaign_id || !monster_name) {
       res.status(400).json({ error: 'Missing campaign_id or monster_name' })
       return
     }
+
+    const { data: campaign } = await supabaseAdmin.from('campaigns').select('*').eq('id', campaign_id).single()
+    const game = gameModule(campaign)
+    if (!hasFeature(game.info, 'tavern-tools')) {
+      res.status(400).json({ error: 'Not part of this game', code: 'wrong_game' })
+      return
+    }
+    const provider = resolveProvider(callerId(res), campaign.ai_provider ?? 'claude')
 
     const fateRoll = Math.floor(Math.random() * 100) + 1
     const fateResult = resolveFateRoll(fateRoll, '50/50', chaos_factor)
@@ -118,16 +127,14 @@ Rules:
 - The narrative should feel like a discovery moment — dramatic and immersive
 - Weight in pounds, following D&D 5e standards`
 
-    const text = await withRetry(
-      () => createCompletion({
-        provider,
-        maxTokens: 1024,
-        temperature: 0.8,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-      { maxRetries: 2, timeoutMs: 30_000 },
-    )
-    const lootData: LootResult = { ...JSON.parse(text), fateResult: fateResult.result }
+    const { text } = await askModel({
+      task: 'loot',
+      provider,
+      context: { userId: callerId(res), campaignId: campaign_id, systemId: game.info.id },
+      maxOutput: TASK_OUTPUT.loot,
+      messages: [{ role: 'user', text: prompt }],
+    })
+    const lootData: LootResult = { ...JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? text), fateResult: fateResult.result }
 
     if (lootData.items.length > 0) {
       const inserts = lootData.items.map((item) => ({

@@ -34,6 +34,7 @@ export function npcPromptBlock(
   npcs: KnownNpc[],
   logs: NpcInteractionLog[],
   scene: { locationId: string | null; recentText: string },
+  limit = MAX_PEOPLE,
 ): string {
   const text = ` ${normalizeName(scene.recentText)} `
   const active = npcs.filter((n) => !n.merged_into)
@@ -52,7 +53,7 @@ export function npcPromptBlock(
     .map((npc) => ({ npc, score: relevance(npc) }))
     .filter((p) => p.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_PEOPLE)
+    .slice(0, limit)
   if (people.length === 0) return ''
 
   const lines = people.map(({ npc }) => {

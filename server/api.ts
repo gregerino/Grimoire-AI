@@ -18,6 +18,8 @@ import { lootRoutes } from './routes/loot'
 import { rulebookRoutes } from './routes/rulebook'
 import { sidekickRoutes } from './routes/sidekick'
 import { storyRoutes } from './routes/story'
+import { gameRoutes } from './routes/game'
+import { aiRoutes } from './routes/ai'
 
 /** Everything under /api, shared by the local server and Vercel. */
 export const api = Router()
@@ -48,3 +50,5 @@ api.use('/loot', lootRoutes)
 api.use('/rulebook', rulebookRoutes)
 api.use('/sidekick', sidekickRoutes)
 api.use('/story', storyRoutes)
+api.use('/game', gameRoutes)
+api.use('/ai', aiRoutes)

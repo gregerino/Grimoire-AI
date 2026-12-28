@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
 import { Badge } from '@/components/ui/Badge'
+import { DND_CLASSES } from '@/games/dnd/character'
+import { gameOrNull, hasFeature } from '@/games/registry'
 import type { Campaign } from '@/types/database'
 import { useTr } from '@/lib/i18n'
 
@@ -14,12 +16,6 @@ interface Props {
   onClose: () => void
   onUpdated?: (campaign: Campaign) => void
 }
-
-const CHARACTER_CLASSES = [
-  'Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter',
-  'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer',
-  'Warlock', 'Wizard',
-]
 
 const STATUSES: Campaign['status'][] = ['active', 'paused', 'completed']
 const statusBadgeVariant = {
@@ -31,6 +27,7 @@ const statusBadgeVariant = {
 export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props) {
   const tr = useTr()
   const { updateCampaign } = useCampaignStore()
+  const isDnd = hasFeature(gameOrNull(campaign), 'dnd-sheet')
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState({
     name: '',
@@ -62,7 +59,9 @@ export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props)
     e.preventDefault()
     if (!form.name.trim()) return
     setSaving(true)
-    const updated = await updateCampaign(campaign.id, form)
+    // In other games the character is changed in the game itself.
+    const { character_name, character_class, ...common } = form
+    const updated = await updateCampaign(campaign.id, isDnd ? { ...common, character_name, character_class } : common)
     setSaving(false)
     if (updated) {
       onUpdated?.(updated)
@@ -95,7 +94,7 @@ export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props)
           onChange={(e) => setForm({ ...form, setting: e.target.value })}
         />
 
-        <div className="grid grid-cols-2 gap-4">
+        {isDnd && <div className="grid grid-cols-2 gap-4">
           <Input
             label={tr('Karaktärens namn', 'Character name')}
             value={form.character_name}
@@ -109,23 +108,23 @@ export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props)
               onChange={(e) => setForm({ ...form, character_class: e.target.value })}
             >
               <option value="">{tr('Välj', 'Select')}</option>
-              {CHARACTER_CLASSES.map((c) => (
+              {DND_CLASSES.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
           </div>
-        </div>
+        </div>}
 
         <div>
           <Textarea
-            label={tr('Instruktioner till spelledaren', 'Instructions for the DM')}
+            label={tr('Instruktioner till spelledaren', isDnd ? 'Instructions for the DM' : 'Instructions for the game master')}
             rows={4}
             placeholder={tr('Till exempel: Håll striderna farliga och taktiska. Mörk ton. Hoppa över långa resor.', 'For example: Keep combat deadly and tactical. Dark tone. Skip long travel.')}
             value={form.dm_notes}
             onChange={(e) => setForm({ ...form, dm_notes: e.target.value })}
           />
           <p className="mt-1 text-xs text-mist">
-            {tr('Ton, husregler, tempo och teman som spelledaren ska följa.', 'Tone, house rules, pace and themes the DM should follow.')}
+            {tr('Ton, husregler, tempo och teman som spelledaren ska följa.', 'Tone, house rules, pace and themes the game master should follow.')}
           </p>
         </div>
 
@@ -148,7 +147,7 @@ export function EditCampaignModal({ open, campaign, onClose, onUpdated }: Props)
         <div className="flex items-center justify-between rounded-lg border border-navy bg-midnight px-3 py-2.5">
           <div>
             <span className="text-sm font-medium text-parchment-dark font-ui">{tr('Bilder från AI', 'AI pictures')}</span>
-            <p className="text-xs text-mist">{tr('Gör det möjligt att skapa bilder av personer och platser (DALL-E 3)', 'Lets you create pictures of people and places (DALL-E 3)')}</p>
+            <p className="text-xs text-mist">{tr('Gör det möjligt att skapa bilder av personer och platser', 'Lets you create pictures of people and places')}</p>
           </div>
           <button
             type="button"

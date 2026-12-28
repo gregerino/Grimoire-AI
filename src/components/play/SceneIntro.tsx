@@ -1,6 +1,7 @@
 import { BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { BookDivider } from '@/components/ui/Ornament'
+import { gameOrNull } from '@/games/registry'
 import { characterLine, useTr } from '@/lib/i18n'
 import type { Moment } from '@/lib/moment'
 import type { Campaign } from '@/types/database'
@@ -18,6 +19,7 @@ interface Props {
 export function SceneIntro({ campaign, moment, disabled, onBegin, onReadDiary }: Props) {
   const tr = useTr()
   const isNew = moment.kind === 'new'
+  const terms = gameOrNull(campaign)?.terms
   const character = characterLine(campaign, tr)
 
   return (
@@ -49,11 +51,11 @@ export function SceneIntro({ campaign, moment, disabled, onBegin, onReadDiary }:
 
         <div className="flex flex-wrap items-center gap-3 font-ui">
           <Button onClick={onBegin} disabled={disabled}>
-            {isNew ? tr('Börja äventyret', 'Begin the adventure') : tr('Fortsätt berättelsen', 'Continue the story')}
+            {isNew ? tr(...(terms?.begin ?? ['Börja', 'Begin'])) : tr('Fortsätt berättelsen', 'Continue the story')}
           </Button>
           {moment.diarySessionId && (
             <Button variant="ghost" onClick={() => onReadDiary(moment.diarySessionId!)} icon={<BookOpen className="h-4 w-4" strokeWidth={1.5} />}>
-              {tr('Läs dagboken', 'Read the diary')}
+              {tr(...(terms?.readDiary ?? ['Läs dagboken', 'Read the diary']))}
             </Button>
           )}
         </div>

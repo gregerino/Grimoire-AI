@@ -13,6 +13,7 @@ const DashboardPage = lazy(() => import('@/pages/DashboardPage').then(m => ({ de
 const CampaignPage = lazy(() => import('@/pages/CampaignPage').then(m => ({ default: m.CampaignPage })))
 const PlayPage = lazy(() => import('@/pages/PlayPage').then(m => ({ default: m.PlayPage })))
 const RulebooksPage = lazy(() => import('@/pages/RulebooksPage').then(m => ({ default: m.RulebooksPage })))
+const AiSettingsPage = lazy(() => import('@/pages/AiSettingsPage').then(m => ({ default: m.AiSettingsPage })))
 const PrivacyPage = lazy(() => import('@/pages/PrivacyPage').then(m => ({ default: m.PrivacyPage })))
 const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })))
 
@@ -68,6 +69,7 @@ export default function App() {
               <Route path="/campaign/:id" element={<CampaignPage />} />
               <Route path="/campaign/:id/play" element={<PlayPage />} />
               <Route path="/rulebooks" element={<RulebooksPage />} />
+              <Route path="/settings/ai" element={<AiSettingsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

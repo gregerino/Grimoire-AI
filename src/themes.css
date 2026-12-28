@@ -1,0 +1,47 @@
+/* One block per theme. Every block sets the same variables, so a card can
+   carry its own theme on a page with another. server/games/contract.test.ts checks it.
+   Blocks apply to the element with data-theme and everything inside it. */
+@font-face { font-family: LSBarlow; src: url('/games/last-standing/fonts/BarlowCondensed_700Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: LSPlex; src: url('/games/last-standing/fonts/IBMPlexSans_400Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+
+[data-theme] {
+  color-scheme: dark;
+  color: var(--color-parchment);
+  font-family: var(--font-ui);
+  --shadow-glow-gold: 0 0 0 1px color-mix(in srgb, var(--color-gold) 35%, transparent);
+  --shadow-glow-blood: 0 0 0 1px color-mix(in srgb, var(--color-blood-light) 35%, transparent);
+}
+html[data-theme] body { background-color: var(--color-midnight); }
+
+[data-theme='neutral'] {
+  --color-midnight: #131416; --color-dark-navy: #1D1F22; --color-navy: #35383D; --color-ink: #1D1F22; --color-shadow: #27292D; --color-dusk: #43474D; --color-ash: #282A2E;
+  --color-gold: #D6D2C8; --color-gold-light: #EBE8E0; --color-gold-dim: #8F8C85; --color-blood: #6B3532; --color-blood-light: #E09A93; --color-forest: #4F6350; --color-forest-light: #A9C2A6;
+  --color-mystic: #55535C; --color-mystic-light: #BDBAC6; --color-ember: #B8794A;
+  --color-parchment: #ECEAE5; --color-parchment-dark: #D2CFC8; --color-stone: #ABA9A3; --color-mist: #9C9A95;
+  --font-display: 'Source Sans 3', system-ui, sans-serif; --font-body: 'Source Sans 3', system-ui, sans-serif; --font-ui: 'Source Sans 3', system-ui, sans-serif; --font-sans: 'Source Sans 3', system-ui, sans-serif;
+  --display-case: none; --story-size: 1;
+}
+
+[data-theme='dnd'] {
+  --color-midnight: #101216; --color-dark-navy: #1C2025; --color-navy: #30363E; --color-ink: #1C2025; --color-shadow: #252A31; --color-dusk: #3A414A; --color-ash: #262B31;
+  --color-gold: #C5A16B; --color-gold-light: #D9BC8C; --color-gold-dim: #9C7F54; --color-blood: #743B38; --color-blood-light: #DE9A94; --color-forest: #536B53; --color-forest-light: #A9C2A6;
+  --color-mystic: #5B5470; --color-mystic-light: #BDB3D2; --color-ember: #B8794A;
+  --color-parchment: #E8DDC6; --color-parchment-dark: #D3C7AE; --color-stone: #ABA59A; --color-mist: #9D978C;
+  --font-display: 'EB Garamond', Georgia, serif; --font-body: 'EB Garamond', Georgia, serif; --font-ui: 'Source Sans 3', system-ui, sans-serif; --font-sans: 'Source Sans 3', system-ui, sans-serif;
+  --display-case: none; --story-size: 1;
+}
+
+/* Coal, bone, olive and rust, from the Last Standing design package. */
+[data-theme='last-standing'] {
+  --color-midnight: #0C100E; --color-dark-navy: #171B18; --color-navy: #353C36; --color-ink: #171B18; --color-shadow: #202621; --color-dusk: #4A534B; --color-ash: #1C211D;
+  --color-gold: #E09668; --color-gold-light: #EDB08A; --color-gold-dim: #A9683F; --color-blood: #6E2F26; --color-blood-light: #F29180; --color-forest: #55624A; --color-forest-light: #ADB993;
+  --color-mystic: #4B5348; --color-mystic-light: #ADB993; --color-ember: #E09668;
+  --color-parchment: #ECE9DA; --color-parchment-dark: #D4D2C2; --color-stone: #ADB993; --color-mist: #98A284;
+  --font-display: LSBarlow, Impact, sans-serif; --font-body: LSPlex, Arial, sans-serif; --font-ui: LSPlex, Arial, sans-serif; --font-sans: LSPlex, Arial, sans-serif;
+  --display-case: uppercase; --story-size: 0.92;
+}
+[data-theme] .font-display { text-transform: var(--display-case); }
+[data-theme] .ls-label { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-stone); }
+
+/* Single-colour icons that take the colour of the text around them. */
+.game-icon { display: inline-block; background-color: currentColor; mask: var(--icon) center / contain no-repeat; }

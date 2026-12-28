@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Dices, Loader2, Volume2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Markdown } from '@/components/chat/Markdown'
+import type { LogEntry } from '@/games/last-standing/view'
 import { useTr } from '@/lib/i18n'
 import { parseDiceDisplay } from '@/lib/narrative'
 import type { PlayMessage } from '@/hooks/usePlaySession'
@@ -68,6 +69,7 @@ export function NarrativePanel({ messages, streaming, characterName, speechEnabl
             return (
               <div key={message.id} className="group relative">
                 <Markdown text={message.content} />
+                {!!message.mechanics?.length && <Mechanics entries={message.mechanics} />}
                 {speechEnabled && message.content && !isStreaming && (
                   <button
                     onClick={() => onSpeak(message.content)}
@@ -112,5 +114,26 @@ export function NarrativePanel({ messages, streaming, characterName, speechEnabl
         )}
       </div>
     </div>
+  )
+}
+
+/** The saved rolls and rules behind a piece of the story. */
+function Mechanics({ entries }: { entries: LogEntry[] }) {
+  const tr = useTr()
+  return (
+    <details className="mt-2 font-ui text-base text-stone">
+      <summary className="inline-block cursor-pointer rounded-sm text-sm underline decoration-gold/50 underline-offset-4 hover:text-parchment focus-ring">{tr('Så avgjordes det', 'How it was decided')}</summary>
+      <ul className="mt-2 space-y-2 border-l border-navy pl-4">
+        {entries.map((entry) => (
+          <li key={entry.id}>
+            <span className="text-parchment">{tr(...entry.title)}</span>
+            {entry.outcome && <span className="tabular-nums"> · {tr('tärningar', 'dice')} {entry.outcome.naturals.join(', ')}, {tr('totalt', 'total')} {entry.outcome.total}</span>}
+            {entry.facts.map((fact, i) => (
+              <span key={i} className="block text-sm">{tr(...fact.text)} {fact.calc && <span className="tabular-nums">{fact.calc}</span>}{fact.page != null && ` ${tr('s.', 'p.')} ${fact.page}`}</span>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }

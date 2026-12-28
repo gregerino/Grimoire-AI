@@ -1,0 +1,133 @@
+import type { Page } from '@playwright/test'
+import { delayReplies, expect, input, reply, reset, state, test, turn } from './setup'
+import { bothGames, DND, LS, lsPlay } from './survivor'
+
+const saved = async () => (await state()).tables.game_states[0] as { data: { health: number }; pending: { id: string } | null; log: { outcome?: { naturals: number[] } }[]; version: number }
+const check = { check: { skill: 'instinct', difficulty: 'difficult', reason: 'SECRET-REASON' } }
+const waiting = (page: Page) => page.getByRole('group', { name: 'Väntande slag' })
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/shots/${name}.png` })
+
+test('a check: saved before the dice, kept over a reload, settled once and explained', async ({ page }) => {
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await expect(page.getByRole('button', { name: 'Öppna överlevarens läge' })).toContainText('Hälsa 25/25')
+  await expect(page.getByRole('button', { name: 'Slå T20' })).toHaveCount(0)
+  await turn(page, 'I listen at the door.', 'You hold your breath.', check)
+  await expect(waiting(page)).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(/SECRET|svårighet 9/)
+  const id = (await saved()).pending!.id
+  await page.reload()
+  await expect(waiting(page)).toBeVisible()
+  expect((await saved()).pending!.id).toBe(id)
+
+  await waiting(page).getByRole('button', { name: 'Egna tärningar' }).click()
+  await waiting(page).getByRole('spinbutton').fill('8')
+  await reply('Steps, two floors up.')
+  await waiting(page).getByRole('button', { name: 'Använd mina tärningar' }).click()
+  await expect(page.getByText('Steps, two floors up.')).toBeVisible()
+  await expect(waiting(page)).toHaveCount(0)
+  const rolls = (await saved()).log.filter((e) => e.outcome)
+  expect(rolls.map((e) => e.outcome!.naturals)).toEqual([[8]])
+  const how = page.getByText('Så avgjordes det')
+  await how.click()
+  await expect(page.locator('details[open]').last()).toContainText(/s\.\s*\d+/)
+})
+
+test('a fight is fought with the rules of the book, one story per round', async ({ page }) => {
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await turn(page, 'I enter.', 'A runner turns.', { encounter: { enemies: [{ type: 'runner', count: 1 }], awareness: 'detected', distance: 'near', initiator: 'player', cover: 1 } })
+  for (let i = 0; i < 12; i++) {
+    if (!(await saved()).pending) break
+    await waiting(page).getByRole('button', { name: /^Slå/ }).click()
+    await page.waitForTimeout(250)
+  }
+  await expect(page.locator('body')).not.toContainText(/initiativ T20|rustningsklass/i)
+  await page.getByRole('navigation', { name: 'Spelets områden' }).getByRole('button', { name: /Strid|Konfrontation/ }).click()
+  await expect(page.getByText(/Runner|Löpare/).first()).toBeVisible()
+  await shot(page, 'ls-fight-desktop')
+})
+
+test('a broken answer keeps the roll, and trying again makes no new one', async ({ page }) => {
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await turn(page, 'I listen.', 'Hush.', check)
+  let cut = true
+  await page.route('**/api/chat', (route) => (cut ? route.abort() : route.fallback()))
+  await waiting(page).getByRole('button', { name: 'Slå', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Hämta svaret' })).toBeVisible()
+  const before = await saved()
+  expect(before.log.filter((e) => e.outcome)).toHaveLength(1)
+  cut = false
+  await reply('Steps above you.')
+  await page.getByRole('button', { name: 'Hämta svaret' }).click()
+  await expect(page.getByText('Steps above you.')).toBeVisible()
+  const after = (await saved()).log.filter((e) => e.outcome)
+  expect(after).toHaveLength(1)
+  expect((await state()).tables.messages.filter((m) => m.role === 'user')).toHaveLength(2)
+  expect(after[0].outcome).toEqual(before.log.filter((e) => e.outcome)[0].outcome)
+})
+
+test('a late answer never lands in the campaign opened meanwhile', async ({ page }) => {
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await delayReplies(1500)
+  await reply('The late answer from the station.')
+  await input(page).fill('I wait.')
+  await input(page).press('Enter')
+  await page.waitForTimeout(300)
+  await page.getByRole('button', { name: 'Byt spel' }).click()
+  await page.getByRole('navigation', { name: 'Byt spel' }).getByRole('link', { name: 'The Lantern Coast' }).click()
+  await expect(page).toHaveURL(new RegExp(DND))
+  await page.waitForTimeout(2200)
+  await expect(page.locator('body')).not.toContainText('The late answer from the station.')
+  const late = (await state()).tables.messages.filter((m) => m.content === 'The late answer from the station.')
+  expect(late.every((m) => m.campaign_id === LS)).toBe(true)
+})
+
+test('a roll changed in another tab is not settled twice', async ({ page, context }) => {
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await turn(page, 'I listen.', 'Hush.', check)
+  const other = await context.newPage()
+  await other.goto(lsPlay)
+  await expect(waiting(other)).toBeVisible()
+  await waiting(page).getByRole('button', { name: 'Slå', exact: true }).click()
+  await expect(waiting(page)).toHaveCount(0)
+  await waiting(other).getByRole('button', { name: 'Slå', exact: true }).click()
+  await expect(other.getByRole('alert').first()).toBeVisible()
+  expect((await saved()).log.filter((e) => e.outcome)).toHaveLength(1)
+})
+
+for (const [width, height] of [[390, 844], [885, 900], [1440, 900]] as const) {
+  test(`${width} px: every survivor panel fits, with the field in reach`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await reset(bothGames())
+    await page.goto('/dashboard?game=last-standing')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Efter tystnaden')
+    await shot(page, `ls-start-${width}`)
+    await page.goto(lsPlay)
+    await turn(page, 'I listen.', 'Hush. The station holds its breath.', check)
+    await expect(waiting(page)).toBeVisible()
+    const box = (await input(page).boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(height)
+    await shot(page, `ls-play-${width}`)
+    const nav = page.getByRole('navigation', { name: 'Spelets områden' })
+    for (const area of (await nav.getByRole('button').all()).slice(0, 2)) {
+      await area.click()
+      for (const tab of await page.getByRole('tab').all()) {
+        await tab.click()
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+        expect(wide, (await tab.textContent()) ?? '').toBeLessThanOrEqual(0)
+      }
+      await page.getByRole('tab').first().click()
+      await shot(page, `ls-panel-${width}-${await nav.getByRole('button').all().then((all) => all.length)}`)
+      await page.keyboard.press('Escape')
+    }
+    await page.goto('/settings/ai')
+    await expect(page.getByRole('radio', { name: /Balanserad/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await shot(page, `ls-settings-${width}`)
+  })
+}

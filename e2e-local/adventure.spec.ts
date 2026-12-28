@@ -18,7 +18,7 @@ test.describe('1. start page', () => {
     await reset({})
     await page.goto('/dashboard')
     await page.getByRole('button', { name: 'Skapa din första kampanj' }).click()
-    await expect(page.getByText('Välkommen, äventyrare')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Vilket spel?' })).toBeVisible()
   })
 
   test('a new campaign with a ready character waits for the player', async ({ page }) => {

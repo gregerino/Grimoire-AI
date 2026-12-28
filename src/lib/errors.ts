@@ -17,10 +17,29 @@ const fantasyErrors = {
   syncFailed: ['Länken mellan världarna bröts. Försök knyta an på nytt.', 'The link between the worlds broke. Try again.'],
 } as const
 
+/** Everywhere but in D&D, the same things are said plainly. */
+const plainErrors: Record<keyof typeof fantasyErrors, readonly [sv: string, en: string]> = {
+  network: ['Ingen kontakt med servern. Kontrollera anslutningen och försök igen.', 'No contact with the server. Check your connection and try again.'],
+  pdfCorrupt: ['Filen kunde inte läsas som PDF.', 'The file could not be read as a PDF.'],
+  sessionTimeout: ['Det tog för lång tid. Försök igen.', 'It took too long. Try again.'],
+  apiError: ['Något gick fel. Inget har gått förlorat. Försök igen.', 'Something went wrong. Nothing is lost. Try again.'],
+  uploadFailed: ['Filen kunde inte laddas upp. Försök igen.', 'The file could not be uploaded. Try again.'],
+  notFound: ['Det här finns inte längre.', 'This no longer exists.'],
+  unauthorized: ['Du behöver logga in igen.', 'You need to sign in again.'],
+  chatFailed: ['Svaret avbröts. Försök igen.', 'The answer was cut off. Try again.'],
+  deleteFailed: ['Det kunde inte tas bort. Försök igen.', 'It could not be removed. Try again.'],
+  saveFailed: ['Det kunde inte sparas. Försök igen.', 'It could not be saved. Try again.'],
+  loadFailed: ['Det kunde inte hämtas. Försök igen.', 'It could not be loaded. Try again.'],
+  ttsFailed: ['Uppläsningen fungerade inte.', 'Reading aloud did not work.'],
+  imageFailed: ['Bilden kunde inte skapas.', 'The picture could not be created.'],
+  syncFailed: ['Synkningen misslyckades. Försök igen.', 'The sync failed. Try again.'],
+}
+
 export type FantasyErrorKey = keyof typeof fantasyErrors
 
 export function say(key: FantasyErrorKey): string {
-  const [sv, en] = fantasyErrors[key]
+  const theme = typeof document === 'undefined' ? 'dnd' : document.documentElement.dataset.theme ?? 'dnd'
+  const [sv, en] = (theme === 'dnd' ? fantasyErrors : plainErrors)[key]
   return tr(sv, en)
 }
 

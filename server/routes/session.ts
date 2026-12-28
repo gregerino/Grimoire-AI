@@ -1,7 +1,10 @@
 import { Router, Request, Response } from 'express'
 import { supabaseAdmin } from '../lib/supabase-admin'
 import { ownedCampaign, ownedRow, callerId, ownedCampaignId } from '../lib/auth'
-import { resolveProvider, createCompletion } from '../lib/ai-provider'
+import { gameModule } from '../games'
+import { askModel, resolveProvider } from '../lib/ai'
+import { DIARY_SOURCE_CHARS, TASK_OUTPUT } from '../lib/budget'
+import type { Campaign } from '../../src/types/database'
 import { writeWithOptional } from '../lib/optional-columns'
 import { parseChronicle } from '../services/chronicle'
 import { closingExcerpt } from '../../src/lib/narrative'
@@ -74,7 +77,7 @@ sessionRoutes.patch('/:id', async (req: Request, res: Response) => {
 // POST /api/session/:id/message — save a chat message
 sessionRoutes.post('/:id/message', async (req: Request, res: Response) => {
   const { id } = req.params
-  const { role, content } = req.body
+  const { role, content, turn_id } = req.body
   const campaign_id = ownedCampaignId(res)
 
   if (!role || !content) {
@@ -82,11 +85,25 @@ sessionRoutes.post('/:id/message', async (req: Request, res: Response) => {
     return
   }
 
-  const { data, error } = await supabaseAdmin
-    .from('messages')
-    .insert({ session_id: id, campaign_id, role, content })
-    .select()
-    .single()
+  const { data, error } = await writeWithOptional(
+    { session_id: id, campaign_id, role, content },
+    turn_id ? { turn_id } : {},
+    (row) => supabaseAdmin.from('messages').insert(row).select().single(),
+  )
+
+  // Sent again after a lost connection: answer with the one already saved.
+  if (error?.code === '23505') {
+    const ofTurn = (who: string) => supabaseAdmin.from('messages').select('*').eq('session_id', id).eq('turn_id', turn_id).eq('role', who).maybeSingle()
+    const { data: earlier } = await ofTurn(role)
+    // A turn that was too long, or never arrived, may come back with a new text.
+    if (earlier && role === 'user' && earlier.content !== content && !(await ofTurn('assistant')).data) {
+      const { data: changed } = await supabaseAdmin.from('messages').update({ content }).eq('id', earlier.id).select().single()
+      res.json({ message: changed })
+      return
+    }
+    res.json({ message: earlier })
+    return
+  }
 
   if (error) {
     res.status(500).json({ error: error.message })
@@ -121,11 +138,14 @@ sessionRoutes.post('/:id/summarize', async (req: Request, res: Response) => {
   const { character_name } = req.body
   const campaign_id = ownedCampaignId(res)
 
-  const provider = resolveProvider(callerId(res))
+  const { data: row } = await supabaseAdmin.from('campaigns').select('*').eq('id', campaign_id).single()
+  const campaign = row as Campaign
+  const game = gameModule(campaign)
+  const provider = resolveProvider(callerId(res), campaign.ai_provider ?? 'claude')
 
   const { data: msgs } = await supabaseAdmin
     .from('messages')
-    .select('role, content')
+    .select('role, content, created_at')
     .eq('session_id', id)
     .order('created_at', { ascending: true })
 
@@ -134,33 +154,40 @@ sessionRoutes.post('/:id/summarize', async (req: Request, res: Response) => {
     return
   }
 
-  const transcript = msgs
-    .map((m: { role: string; content: string }) => `${m.role === 'user' ? 'PLAYER' : 'DM'}: ${m.content}`)
-    .join('\n\n')
+  const lines = (list: { role: string; content: string }[]) =>
+    list.map((m) => `${m.role === 'user' ? 'PLAYER' : game.narrator}: ${m.content}`).join('\n\n')
+  let transcript = lines(msgs)
+  // A very long session: the running summary stands in for what it covers.
+  const { scene_memory: memory, scene_memory_until: until } = res.locals.row as { scene_memory?: string | null; scene_memory_until?: string | null }
+  if (transcript.length > DIARY_SOURCE_CHARS && memory && until) {
+    transcript = `EARLIER IN THE SESSION (summary):\n${memory}\n\n${lines(msgs.filter((m: { created_at: string }) => Date.parse(m.created_at) > Date.parse(until)))}`
+  }
 
-  const complete = () => createCompletion({
+  const complete = async () => (await askModel({
+    task: 'diary',
     provider,
-    maxTokens: 1024,
+    context: { userId: callerId(res), campaignId: campaign_id, sessionId: id as string, systemId: game.info.id },
+    maxOutput: TASK_OUTPUT.diary,
     messages: [
       {
         role: 'user',
-        content: `You are a chronicler writing a journal entry for a D&D adventurer${character_name ? ` named ${character_name}` : ''}. Based on the session transcript below:
+        text: `You are a chronicler writing a journal entry for ${game.hero}${character_name ? ` named ${character_name}` : ''}. Based on the session transcript below:
 
-1. Write a short, evocative title (3-7 words) that captures the essence of this session — like a chapter name in a novel. Examples: "The Goblin's Bargain", "Shadows Over Cragmaw", "A Deal in Firelight". Output this on the FIRST line prefixed with "TITLE: ".
+1. Write a short, evocative title (3-7 words) that captures the essence of this session like a chapter name in a novel. Output this on the FIRST line prefixed with "TITLE: ".
 
-2. Then write a first-person diary entry (2-4 paragraphs) that captures the key events, encounters, discoveries, and emotional moments. Write in an evocative, atmospheric style — as if the character is reflecting on the day's events by candlelight. Include specific details from the session. Do not include a date header or "Dear Diary", start directly with the narrative. Write plain prose without Markdown.
+2. Then write a first-person diary entry (2-4 paragraphs) that captures the key events, encounters, discoveries, and emotional moments. Write in an evocative, atmospheric style, as if the character looks back on the day before falling asleep. Include specific details from the session. Do not include a date header or "Dear Diary", start directly with the narrative. Write plain prose without Markdown.
 
 3. After the diary entry, add two lines for the next time the player opens the game:
 "RECAP: " followed by exactly two short sentences in second person ("You ...") about where the session stopped and what the character had planned. Only facts from the transcript that the character knows.
 "QUESTION: " followed by one short open question about what the character does next. No new events, people or hints.
 
-Use the same language as the DM in the transcript.
+Use the same language as the ${game.narrator} in the transcript.
 
 SESSION TRANSCRIPT:
 ${transcript}`,
       },
     ],
-  })
+  })).text
   let chronicle: ReturnType<typeof parseChronicle> | null = null
   try {
     chronicle = parseChronicle(await complete())

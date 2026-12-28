@@ -1,3 +1,5 @@
+import { isMotif, MOTIF_POSITION, motifFile, type Motif } from '@/games/last-standing/motifs'
+import { gameOrNull } from '@/games/registry'
 import { supabase } from '@/lib/supabase'
 import { resolveMoment, type LatestMessage, type Moment, type MomentPlace } from '@/lib/moment'
 import type { Campaign, Session, WorldLocation } from '@/types/database'
@@ -56,4 +58,20 @@ export function defaultIllustration(campaignId: string): string {
   let hash = 0
   for (const char of campaignId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return ILLUSTRATIONS[hash % ILLUSTRATIONS.length]
+}
+
+export interface Picture { src: string; srcSet?: string; position?: string }
+
+/**
+ * The picture of a campaign that has none of its own. `chosen` is a D&D
+ * background from the settings, so other games do not use it.
+ */
+export function campaignPicture(campaign: Pick<Campaign, 'id' | 'system_id' | 'scene_motif'>, chosen?: string | null): Picture {
+  if (gameOrNull({ system_id: campaign.system_id })?.id !== 'last-standing') return { src: chosen || defaultIllustration(campaign.id) }
+  const motif: Motif = isMotif(campaign.scene_motif) ? campaign.scene_motif : 'sparvagn'
+  return {
+    src: motifFile(motif, 960),
+    srcSet: `${motifFile(motif, 360)} 360w, ${motifFile(motif, 960)} 960w, ${motifFile(motif, 'full')} 1672w`,
+    position: MOTIF_POSITION[motif],
+  }
 }
