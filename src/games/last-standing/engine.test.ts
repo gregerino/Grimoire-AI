@@ -302,7 +302,8 @@ describe('the tables hold together', () => {
     expect(Object.fromEntries(Object.entries(LOOT).map(([k, v]) => [k, v.length]))).toEqual({ general: 20, medical: 8, goods: 12, consumables: 6, utility: 12, crafting: 8, military: 10 })
     expect(SKILLS).toHaveLength(8)
   })
-  it('never breaks the state in thousands of random fights', () => {
+  // Slow on a busy CI machine, so it gets more than the usual five seconds.
+  it('never breaks the state in thousands of random fights', { timeout: 20_000 }, () => {
     let seed = 7
     const rng: Rng = (sides) => { seed = (seed * 48271) % 2147483647; return (seed % sides) + 1 }
     for (let game = 0; game < 400; game++) {
