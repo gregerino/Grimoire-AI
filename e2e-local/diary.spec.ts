@@ -56,7 +56,7 @@ test('two entries are joined only by the player, keep their memories and can be 
   await reset(seed)
   await page.goto(`/campaign/${C}`)
   await page.getByRole('tab', { name: 'Personer' }).click()
-  await page.getByRole('button', { name: 'Samma person' }).click()
+  await page.getByRole('button', { name: 'Slå ihop' }).click()
   await expect(page.getByRole('region', { name: 'Vem är vem?' })).toHaveCount(0)
   await page.getByRole('button', { name: /Alma Rosenthal/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Alma Rosenthal' })

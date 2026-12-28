@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { Heart, Loader2, Pencil, Skull, Sparkles, Trash2 } from 'lucide-react'
+import { LinkedNotes } from '@/components/journal/LinkedNotes'
+import { nameLink } from '@/components/journal/NoteCard'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Modal } from '@/components/ui/Modal'
+import { useJournal } from '@/hooks/useJournal'
 import { aiUpdateNpc } from '@/lib/api'
 import { say, toFantasyError } from '@/lib/errors'
 import { useTr } from '@/lib/i18n'
@@ -30,6 +33,7 @@ const inputClass = 'w-full resize-none rounded-md border border-navy bg-midnight
 
 export function NpcDetailModal({ npc, aliases, memories, onClose, onChanged, onOpenChapter }: Props) {
   const tr = useTr()
+  const { quests, places, nav } = useJournal()
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState(() => toFields(npc))
   const [context, setContext] = useState('')
@@ -67,6 +71,11 @@ export function NpcDetailModal({ npc, aliases, memories, onClose, onChanged, onO
     setUpdating(false)
   }
 
+  const ids = [npc.id, ...aliases.map((a) => a.id)]
+  const place = places.find((p) => p.id === npc.location_id)
+  const theirs = quests.filter((q) => q.source_npc_id && ids.includes(q.source_npc_id))
+  const leave = (open: () => void) => () => { onClose(); open() }
+
   return (
     <Modal open onClose={onClose} title={npc.name} size="lg">
       <div className="space-y-6">
@@ -88,12 +97,20 @@ export function NpcDetailModal({ npc, aliases, memories, onClose, onChanged, onO
           </div>
         </div>
 
+        {(place || theirs.length > 0) && (
+          <dl className="space-y-1 text-base">
+            {place && <div className="flex gap-2"><dt className="text-stone">{tr('Finns på', 'Found at')}</dt><dd><button onClick={leave(() => nav.openTarget('location', place.id))} className={nameLink}>{place.name}</button></dd></div>}
+            {theirs.length > 0 && <div className="flex gap-2"><dt className="text-stone">{tr('Uppdrag', 'Quests')}</dt><dd className="flex flex-wrap gap-x-3">{theirs.map((q) => <button key={q.id} onClick={leave(() => nav.openTarget(q.priority === 'personal' ? 'goal' : 'quest', q.id))} className={nameLink}>{q.title}</button>)}</dd></div>}
+          </dl>
+        )}
+
         {error && <p role="alert" className="text-blood-light">{error}</p>}
 
         <section aria-labelledby="npc-memories">
           <h3 id="npc-memories" className="font-display text-xl text-parchment">{tr('Mellan er', 'Between you')}</h3>
           <NpcInteractionHistory memories={memories} onOpenChapter={onOpenChapter} />
         </section>
+        <LinkedNotes npcId={npc.id} />
 
         {editing ? (
           <form

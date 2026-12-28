@@ -128,7 +128,7 @@ After your narrative, you MUST include a JSON block whenever something mechanica
 \`\`\`
 
 - hpChange: negative for damage, positive for healing, outside combat. In combat use combatDamage and combatHealing instead.
-- memoryUpdate: one sentence with the most important thing that happened, for long-term memory. Begin with [plot], [npc], [world], [character] or [item].
+- memoryUpdate: one sentence with the most important thing that happened, for long-term memory. Begin with [plot], [npc], [world], [character] or [item]. Begin with [clue] instead when it is something the player has just found out that matters later. It is shown to the player, so write only what they know.
 - chaosFactor: the CHANGE (+1 or -1), not the absolute value
 - CRITICAL: When combat begins, you MUST include combatStart with enemies array and playerInitiative. The app's combat tracker depends on this.
 - Do NOT include the block for purely conversational replies

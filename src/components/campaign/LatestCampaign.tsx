@@ -16,7 +16,7 @@ export function LatestCampaign({ item: { campaign, moment, unknown } }: { item: 
   const isNew = moment.kind === 'new' && !unknown
   const character = characterLine(campaign, tr)
   const time = moment.time ? getWorldTime(moment.time.day, moment.time.hour) : null
-  const text = moment.recap ?? (isNew ? campaign.description : null)
+  const text = (moment.written || !moment.aim ? moment.recap : `${tr('Pågår', 'Under way')}: ${moment.aim}`) ?? (isNew ? campaign.description : null)
 
   return (
     <section data-theme={themeOf(campaign)} aria-labelledby="latest-campaign" className="relative flex flex-col overflow-hidden bg-midnight md:min-h-[66vh] md:justify-center">

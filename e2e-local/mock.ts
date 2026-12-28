@@ -33,10 +33,10 @@ http.createServer(async (req, res) => {
 
   if (url.pathname === '/health') return json(200, {})
   if (url.pathname === '/control/reset') {
-    const { tables, migrated = true } = JSON.parse(body) as { tables: Tables; migrated?: boolean }
+    const { tables, migrated = true, journal = true } = JSON.parse(body) as { tables: Tables; migrated?: boolean; journal?: boolean }
     db = new PostgrestEmulator()
     db.migrated = migrated
-    db = Object.assign(new PostgrestEmulator(tables), { migrated })
+    db = Object.assign(new PostgrestEmulator(tables), { migrated, journalMigrated: journal })
     if (!migrated) {
       for (const row of db.tables.sessions ?? []) { delete row.recap; delete row.open_question }
       for (const row of db.tables.messages ?? []) delete row.suggested_actions
@@ -49,6 +49,12 @@ http.createServer(async (req, res) => {
   }
   if (url.pathname === '/control/reply') { replies.push(JSON.parse(body).text); return json(200, {}) }
   if (url.pathname === '/control/delay') { delay = JSON.parse(body).ms; return json(200, {}) }
+  if (url.pathname === '/control/break') { db.broken = JSON.parse(body).tables; return json(200, {}) }
+  if (url.pathname === '/control/remove') {
+    const { table, id } = JSON.parse(body)
+    db.tables[table] = db.tables[table].filter((r) => r.id !== id)
+    return json(200, {})
+  }
   if (url.pathname === '/control/state') return json(200, { tables: db.tables, writes: db.writes, modelCalls })
 
   if (url.pathname.startsWith('/v1/')) {

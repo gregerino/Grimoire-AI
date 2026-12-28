@@ -125,6 +125,10 @@ export interface QuestReward {
 export interface QuestUpdate {
   timestamp: string
   text: string
+  /** Missing on entries written before the journal. */
+  session_id?: string
+  day?: number
+  hour?: number
 }
 
 export interface Quest {

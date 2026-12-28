@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Heart, Loader2, LogOut, Music, Pause, Play, Square, Volume2, VolumeX } from 'lucide-react'
+import { ArrowLeft, Heart, Loader2, LogOut, Music, Pause, Play, Search, Square, Volume2, VolumeX } from 'lucide-react'
 import { TimeIcon } from '@/components/ui/Ornament'
 import { TIME_NAMES, useTr } from '@/lib/i18n'
 import type { Moment } from '@/lib/moment'
@@ -19,12 +19,13 @@ interface Props {
   onEnd: () => void
   onOpenHealth: () => void
   onOpenAudio: () => void
+  onSearch: () => void
   speech: { enabled: boolean; speaking: boolean; paused: boolean; toggle: () => void; pause: () => void; resume: () => void; stop: () => void }
 }
 
 const iconButton = 'rounded-md p-2 text-stone transition-colors hover:text-parchment focus-ring'
 
-export function SceneHeader({ showHealth, campaign, moment, canEnd, ending, onEnd, onOpenHealth, onOpenAudio, speech }: Props) {
+export function SceneHeader({ showHealth, campaign, moment, canEnd, ending, onEnd, onOpenHealth, onOpenAudio, onSearch, speech }: Props) {
   const tr = useTr()
   const fighter = useCombatStore((s) => s.initiativeOrder.find((c) => c.isPlayer))
   const hp = fighter?.hp ?? (campaign?.current_hp != null && campaign.max_hp ? { current: campaign.current_hp, max: campaign.max_hp } : null)
@@ -58,6 +59,10 @@ export function SceneHeader({ showHealth, campaign, moment, canEnd, ending, onEn
           {hp.current}/{hp.max}
         </button>
       )}
+
+      <button onClick={onSearch} className={iconButton} aria-label={tr('Sök i kampanjen', 'Search the campaign')} aria-keyshortcuts="Meta+K Control+K">
+        <Search className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+      </button>
 
       {speech.speaking && (
         <>

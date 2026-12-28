@@ -20,9 +20,10 @@ export interface PlayProps {
 type Tabs = Record<string, Bilingual>
 /** For games with rules calculated by the app. Others use the D&D view. */
 export interface PlayUi {
-  Status: ComponentType<{ game: GameView; onOpen: () => void }>
+  Status: ComponentType<{ game: GameView; onOpen: (part: 'health' | 'gear') => void }>
   Tray: ComponentType<PlayProps>
-  Panel: ComponentType<PlayProps & { tab: string }>
+  /** `focus` is a part of the tab to bring into view. */
+  Panel: ComponentType<PlayProps & { tab: string; focus?: string | null }>
   character: { label: Bilingual; tabs: Tabs }
   diary: { label: Bilingual; tabs: Tabs }
   combat: { label: Bilingual; tabs: Tabs }
@@ -55,8 +56,8 @@ const lastStanding: GameUi<LastStandingCharacter> = {
     Status: lazy(() => import('./last-standing/ui/Status').then((m) => ({ default: m.Status }))),
     Tray: lazy(() => import('./last-standing/ui/Tray').then((m) => ({ default: m.Tray }))),
     Panel: lazy(() => import('./last-standing/ui/Panel').then((m) => ({ default: m.Panel }))),
-    character: { label: ['Överlevare', 'Survivor'], tabs: { survivor: ['Läge', 'Status'], gear: ['Utrustning', 'Gear'], workshop: ['Arbetsbänk', 'Workbench'], perks: ['Uppgraderingar', 'Upgrades'] } },
-    diary: { label: ['Journal', 'Journal'], tabs: { journal: ['Överlevarjournal', "Survivor's journal"] } },
+    character: { label: ['Överlevare', 'Survivor'], tabs: { survivor: ['Läge och utrustning', 'Status and gear'], profile: ['Profil', 'Profile'], workshop: ['Arbetsbänk', 'Workbench'], perks: ['Uppgraderingar', 'Upgrades'] } },
+    diary: { label: ['Journal', 'Journal'], tabs: { now: ['Just nu', 'Right now'], chapters: ['Reselogg', 'Travel log'], quests: ['Uppdrag', 'Quests'], goals: ['Mål och anteckningar', 'Goals and notes'] } },
     combat: { label: ['Fara', 'Danger'], tabs: { encounter: ['Konfrontation', 'Encounter'] } },
   },
 }

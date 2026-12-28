@@ -2,6 +2,7 @@ import type { Action, RollInput } from '@/games/last-standing/engine'
 import type { GameView, LogEntry } from '@/games/last-standing/view'
 import type { Bilingual } from '@/games/types'
 import type { AiLevel, AiSettings } from '@/lib/ai-levels'
+import type { Change, EntryInput, JournalEntry, JournalState, SearchHit, TurnChanges } from '@/lib/journal'
 import type { BookKind, Campaign, PlayerThread } from '@/types/database'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
@@ -600,6 +601,10 @@ export interface ChatHandlers {
   onMechanics?: (entries: LogEntry[]) => void
   onGame?: (game: GameView) => void
   onRuleNote?: (note: RuleNote) => void
+  /** The reply is stored, under this id. */
+  onSaved?: (messageId: string) => void
+  /** What the turn changed, from saved data. */
+  onChanges?: (changes: Change[]) => void
   /** The reply arrived but could not be stored. */
   onSaveFailed: () => void
   onDone: () => void
@@ -644,7 +649,7 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
           handlers.onDone()
           return
         }
-        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string; mechanics?: LogEntry[]; game?: GameView; ruleNote?: RuleNote }
+        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string; mechanics?: LogEntry[]; game?: GameView; ruleNote?: RuleNote; saved?: { id: string }; changes?: Change[] }
         try {
           event = JSON.parse(data)
         } catch {
@@ -653,6 +658,8 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
         if (event.error) throw new Error(event.error)
         if (event.content) handlers.onChunk(event.content)
         if (event.suggestions) handlers.onSuggestions(event.suggestions)
+        if (event.saved) handlers.onSaved?.(event.saved.id)
+        if (event.changes) handlers.onChanges?.(event.changes)
         if (event.saveFailed) handlers.onSaveFailed()
         if (event.gameState) handlers.onGameState(event.gameState)
         if (event.mechanics) handlers.onMechanics?.(event.mechanics)
@@ -672,3 +679,21 @@ export async function listThreads(campaignId: string): Promise<PlayerThread[]> {
   const { threads } = await jsonFetch(`${API_BASE}/story/${campaignId}/threads`)
   return threads
 }
+
+// --- The player's journal ---
+
+const journal = (campaignId: string, path = '') => `${API_BASE}/journal/${campaignId}${path}`
+
+export const getJournal = (campaignId: string): Promise<{ entries: JournalEntry[]; state: JournalState; changes: TurnChanges[] }> => jsonFetch(journal(campaignId))
+
+/** The browser chooses the id, so trying again never makes a second note. */
+export const putEntry = async (campaignId: string, id: string, input: EntryInput): Promise<JournalEntry> =>
+  (await jsonFetch(journal(campaignId, `/entries/${id}`), { method: 'PUT', body: JSON.stringify(input) })).entry
+
+export const deleteEntry = (campaignId: string, id: string) => jsonFetch(journal(campaignId, `/entries/${id}`), { method: 'DELETE' })
+
+export const patchJournalState = async (campaignId: string, patch: Partial<JournalState>): Promise<JournalState> =>
+  (await jsonFetch(journal(campaignId, '/state'), { method: 'PATCH', body: JSON.stringify(patch) })).state
+
+export const searchJournal = async (campaignId: string, query: string): Promise<SearchHit[]> =>
+  (await jsonFetch(journal(campaignId, '/search'), { method: 'POST', body: JSON.stringify({ query }) })).hits

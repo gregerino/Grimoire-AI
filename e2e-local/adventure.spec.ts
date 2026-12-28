@@ -195,6 +195,7 @@ test('7. an old chapter can be read without changing anything', async ({ page })
   await expect(page.getByTestId('intro-returning')).toBeVisible()
   await untouched(async () => {
     await page.getByRole('button', { name: 'Dagbok', exact: true }).click()
+    await page.getByRole('tab', { name: 'Kapitel' }).click()
     await page.getByRole('button', { name: /Chapter title 7/ }).click()
     const chapter = page.getByRole('main')
     await expect(chapter).toContainText('Rain fell over the Old Mill.')

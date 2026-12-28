@@ -1,5 +1,6 @@
 // What the player may see of a saved game, and the names shown for actions.
 // Difficulties, enemy values and the game master's plans are removed here.
+import type { Change } from '../../lib/journal'
 import type { Bilingual } from '../types'
 import { CRAFT_NAMES, ENEMY, GEAR_INFO, GUN, MELEE_BY_ID, PERK, THROWABLE_NAMES, WOUNDS } from './data'
 import type { Action, Fact, Roll, Step } from './engine'
@@ -19,6 +20,8 @@ export interface LogEntry {
   outcome?: Step['outcome']
   narrate: boolean
   told: boolean
+  /** What the step changed in the saved survivor. Missing on older entries. */
+  changes?: Change[]
 }
 
 export type Condition = 'unhurt' | 'wounded' | 'badly' | 'down'

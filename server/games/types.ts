@@ -1,6 +1,7 @@
 // What the server needs from a game: the words for the model, what the model
 // may report, and how the player's saved state is read and changed.
 import type { Campaign } from '../../src/types/database'
+import type { Change } from '../../src/lib/journal'
 import type { GameInfo } from '../../src/games/types'
 import type { StoryLanguage } from '../prompts/shared'
 import type { GameState } from '../services/world-state'
@@ -26,6 +27,8 @@ export interface ServerEngine {
   resolved(row: GameRow, language: StoryLanguage): string
   /** Facts behind the story the model is about to tell, saved with the message. */
   untold(row: GameRow): unknown[]
+  /** What differs between two saved states, as the player may see it. */
+  changes(before: Pick<GameRow, 'data'>, after: Pick<GameRow, 'data'>): Change[]
   /** Applies what the game master proposed and marks told results. */
   afterReply(campaign: Campaign, row: GameRow, proposal: Record<string, unknown> | null, told: string[], locationType?: string): ReplyResult
 }

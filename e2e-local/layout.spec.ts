@@ -95,7 +95,7 @@ for (const [width, height] of [[390, 844], [885, 900], [1440, 900]] as const) {
         combatStart: { enemies: [{ name: 'Goblin', initiative: 12, hp: { current: 7, max: 7 }, ac: 13 }] },
         lootFound: [{ name: 'Silver key', category: 'treasure', rarity: 'rare', description: 'Cold to the touch.' }],
       }, `\n\n${'The night is long and the wind carries voices from the shore. '.repeat(12)}\n\`\`\`suggestions\n["Listen at the door", "Look for another way in", "Knock"]\n\`\`\``)
-      await expect(page.getByText('Silver key')).toBeVisible()
+      await expect(page.getByText('Silver key', { exact: true })).toBeVisible()
       await inputReachable(page)
       await expect(page.getByText('The tracks lead to a door.')).toBeInViewport()
       await shot(page, `story-${width}`)
@@ -103,7 +103,7 @@ for (const [width, height] of [[390, 844], [885, 900], [1440, 900]] as const) {
 
       for (const [area, tabs] of Object.entries({
         Karaktär: ['Egenskaper', 'Utrustning', 'Följeslagare', 'Läge'],
-        Dagbok: ['Kapitel', 'Uppdrag', 'Mål', 'Anteckningar'],
+        Dagbok: ['Just nu', 'Kapitel', 'Uppdrag', 'Mål', 'Anteckningar'],
         Världen: ['Platser', 'Personer', 'Grupper'],
         Strid: [],
         Inställningar: ['Spel', 'Ljud', 'DM-minne', 'PDF-filer'],

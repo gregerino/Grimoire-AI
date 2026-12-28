@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Save, CheckCircle } from 'lucide-react'
+import { Save, CheckCircle, Lock } from 'lucide-react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -17,6 +17,8 @@ export function NotesTab({ campaignId, compact }: NotesTabProps) {
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [unread, setUnread] = useState(false)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSavedRef = useRef('')
   const contentRef = useRef('')
@@ -24,12 +26,15 @@ export function NotesTab({ campaignId, compact }: NotesTabProps) {
   const persist = useCallback(async (html: string) => {
     if (html === lastSavedRef.current) return
     setSaving(true)
-    await supabase
+    setFailed(false)
+    const { error } = await supabase
       .from('campaigns')
       .update({ player_notes: html, updated_at: new Date().toISOString() })
       .eq('id', campaignId)
-    lastSavedRef.current = html
     setSaving(false)
+    // The words stay in the editor, and the next change or a click tries again.
+    if (error) return setFailed(true)
+    lastSavedRef.current = html
     setSaved(true)
     setTimeout(() => setSaved(false), 1500)
   }, [campaignId])
@@ -64,7 +69,9 @@ export function NotesTab({ campaignId, compact }: NotesTabProps) {
       .select('player_notes')
       .eq('id', campaignId)
       .single()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        // An empty editor here would write over what is saved.
+        if (error) return setUnread(true)
         const text = (data?.player_notes as string) ?? ''
         lastSavedRef.current = text
         contentRef.current = text
@@ -84,23 +91,27 @@ export function NotesTab({ campaignId, compact }: NotesTabProps) {
   useEffect(() => {
     return () => {
       if (contentRef.current !== lastSavedRef.current) {
-        supabase
+        void supabase
           .from('campaigns')
           .update({ player_notes: contentRef.current, updated_at: new Date().toISOString() })
           .eq('id', campaignId)
+          .then(() => {})
       }
     }
   }, [campaignId])
 
+  if (unread) return <p role="alert" className="text-base text-parchment-dark">{tr('Den fria sidan kunde inte hämtas. Den finns kvar. Ladda om sidan för att försöka igen.', 'The free page could not be loaded. It is still there. Reload the page to try again.')}</p>
   if (!loaded || !editor) return null
 
   return (
     <div className={compact ? 'flex h-full flex-col' : 'space-y-3'}>
       <div className="flex items-center justify-between">
         <h2 className={compact ? 'text-sm font-semibold text-parchment' : 'text-lg font-semibold text-parchment font-display'}>
-          {tr('Anteckningar', 'Notes')}
+          {tr('Fri sida', 'Free page')}
         </h2>
-        <div className="flex items-center gap-1.5 text-xs text-gray-500">
+        <div role="status" className="flex items-center gap-1.5 text-sm text-gray-500">
+          {!saving && !saved && !failed && <><Lock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" /><span>{tr('Bara jag', 'Only me')}</span></>}
+          {failed && <button onClick={() => void persist(contentRef.current)} className="rounded-sm text-blood-light underline underline-offset-4 focus-ring">{tr('Kunde inte spara, försök igen', 'Could not save, try again')}</button>}
           {saving && (
             <>
               <Save className="h-3 w-3 animate-pulse" />
@@ -110,7 +121,7 @@ export function NotesTab({ campaignId, compact }: NotesTabProps) {
           {saved && (
             <>
               <CheckCircle className="h-3 w-3 text-green-400" />
-              <span className="text-green-400">{tr('Sparat', 'Saved')}</span>
+              <span className="text-green-400">{tr('Sparad', 'Saved')}</span>
             </>
           )}
         </div>

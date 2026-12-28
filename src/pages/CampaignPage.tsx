@@ -12,7 +12,10 @@ import { QuestTab } from '@/components/campaign/tabs/QuestTab'
 import { InventoryTab } from '@/components/campaign/tabs/InventoryTab'
 import { PdfLibrary } from '@/components/pdf/PdfLibrary'
 import { MemoryTab } from '@/components/campaign/tabs/MemoryTab'
-import { NotesTab } from '@/components/campaign/tabs/NotesTab'
+import { JournalToast } from '@/components/journal/JournalToast'
+import { NoteEditor } from '@/components/journal/NoteEditor'
+import { NotesView } from '@/components/journal/NotesView'
+import { NowView } from '@/components/journal/NowView'
 import { CharacterPanel } from '@/components/character/CharacterPanel'
 import { EditCampaignModal } from '@/components/campaign/EditCampaignModal'
 import { Skeleton, SkeletonList } from '@/components/ui/Skeleton'
@@ -22,7 +25,10 @@ import { HowToGuide } from '@/components/HowToGuide'
 import { listSessions } from '@/lib/api'
 import { gameOrNull, hasFeature } from '@/games/registry'
 import { gameUi } from '@/games/ui'
+import { JournalContext, useJournalData, type JournalNav } from '@/hooks/useJournal'
+import { useLocal } from '@/hooks/useLocal'
 import { useGame } from '@/hooks/useGame'
+import type { ChangeTarget } from '@/lib/journal'
 import { characterLine, useTr } from '@/lib/i18n'
 import { rememberedTheme, themeOf, usePageTheme } from '@/lib/theme'
 import type { Campaign, Session } from '@/types/database'
@@ -50,7 +56,10 @@ export function CampaignPage() {
   const user = useAuthStore((s) => s.user)
   const { deleteCampaign } = useCampaignStore()
   const [campaign, setCampaign] = useState<Campaign | null>(null)
-  const [activeTab, setActiveTab] = useState<Tab>('overview')
+  const [savedTab, setSavedTab] = useLocal<Tab>(`${id}:campaign-tab`, 'overview')
+  /** A row to show in the tab, and words for a new goal. */
+  const [focus, setFocus] = useState<string | null>(null)
+  const [goalDraft, setGoalDraft] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [showEdit, setShowEdit] = useState(false)
   const [showDelete, setShowDelete] = useState(false)
@@ -67,8 +76,11 @@ export function CampaignPage() {
       t.id === 'character' ? { ...t, label: play.character.label } : t.id === 'sessions' ? { ...t, label: ['Kapitel', 'Chapters'] } : t.id === 'memory' ? { ...t, label: ['Spelledarens minne', "Game master's memory"] } : t),
     { id: 'journal', label: play.diary.label, icon: BookOpen },
   ]
+  // A saved tab may belong to the other game.
+  const activeTab = shownTabs.some((t) => t.id === savedTab) ? savedTab : 'overview'
+  const openTab = (tab: Tab, row: string | null = null) => { setFocus(row); setGoalDraft(null); setSavedTab(tab) }
   const gamePanel = (tab: string) => play && (rules.game
-    ? <Suspense fallback={<SkeletonList rows={3} />}><play.Panel tab={tab} game={rules.game} busy={rules.busy} act={(a) => void rules.act(a)} roll={(r) => void rules.roll(r)} leave={() => void rules.leave()} tell={() => navigate(`/campaign/${id}/play`)} /></Suspense>
+    ? <Suspense fallback={<SkeletonList rows={3} />}><play.Panel tab={tab} focus={focus} game={rules.game} busy={rules.busy} act={(a) => void rules.act(a)} roll={(r) => void rules.roll(r)} leave={() => void rules.leave()} tell={() => navigate(`/campaign/${id}/play`)} /></Suspense>
     : <SkeletonList rows={3} />)
 
   const fetchSessions = useCallback(async () => {
@@ -95,6 +107,19 @@ export function CampaignPage() {
   }, [id])
 
   const openChapter = (sessionId: string) => navigate(`/campaign/${id}/play?chapter=${sessionId}`)
+
+  const targets: Record<ChangeTarget, Tab> = {
+    quest: 'quests', goal: 'goals', npc: 'npcs', location: 'overview', faction: 'npcs', event: 'overview', character: 'character', health: 'character',
+    item: play ? 'character' : 'inventory', money: play ? 'character' : 'inventory', gear: play ? 'character' : 'inventory', supplies: play ? 'character' : 'inventory',
+  }
+  const nav: JournalNav = {
+    // Places live in the play view.
+    openTarget: (type, row) => (type === 'location' ? navigate(`/campaign/${id}/play`, { state: { location: row } }) : openTab(targets[type], row ?? type)),
+    openSource: (source) => navigate(`/campaign/${id}/play`, { state: { source } }),
+    addGoal: (title) => { openTab('goals'); setGoalDraft(title) },
+    openNotes: () => openTab('notes'),
+  }
+  const journal = useJournalData({ campaignId: id ?? '', campaign, sessions, sessionId: null, started: sessions.length > 0, nav })
 
   const handleDelete = async () => {
     if (!id) return
@@ -124,6 +149,7 @@ export function CampaignPage() {
   const status = { active: tr('Pågår', 'Active'), paused: tr('Pausad', 'Paused'), completed: tr('Avslutad', 'Finished') }[campaign.status]
 
   return (
+    <JournalContext value={journal}>
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-5">
       <div className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-stone">
         <Link to="/dashboard" className="inline-flex items-center gap-1 rounded-sm hover:text-parchment focus-ring">
@@ -163,7 +189,7 @@ export function CampaignPage() {
             id={`campaign-tab-${tab}`}
             aria-selected={activeTab === tab}
             aria-controls="campaign-tab-panel"
-            onClick={() => setActiveTab(tab)}
+            onClick={() => openTab(tab)}
             className={`-mb-px flex items-center gap-1.5 border-b-2 py-2 text-sm transition-colors focus-ring ${activeTab === tab ? 'border-gold text-parchment' : 'border-transparent text-stone hover:text-parchment'}`}
           >
             <Icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
@@ -174,19 +200,24 @@ export function CampaignPage() {
 
       {/* Tab content */}
       <div id="campaign-tab-panel" role="tabpanel" aria-labelledby={`campaign-tab-${activeTab}`}>
-        {activeTab === 'overview' && <OverviewTab campaign={campaign} />}
+        {activeTab === 'overview' && (
+          <div className="space-y-8">
+            <section aria-label={tr('Just nu', 'Right now')}><NowView>{gamePanel('now')}</NowView></section>
+            <OverviewTab campaign={campaign} />
+          </div>
+        )}
         {rules.notice && <p role="alert" className="mb-4 text-parchment">{tr(...rules.notice.text)}{rules.notice.page != null && ` ${tr('Se s.', 'See p.')} ${rules.notice.page}.`}</p>}
-        {activeTab === 'character' && (isDnd ? <CharacterPanel campaignId={id} /> : gamePanel('survivor'))}
-        {activeTab === 'journal' && gamePanel('journal')}
-        {activeTab === 'npcs' && <NpcTab campaignId={id} onOpenChapter={openChapter} />}
+        {activeTab === 'character' && (isDnd ? <CharacterPanel campaignId={id} /> : <>{gamePanel('survivor')}{gamePanel('profile')}</>)}
+        {activeTab === 'journal' && <>{gamePanel('log')}{gamePanel('world')}{gamePanel('goals')}</>}
+        {activeTab === 'npcs' && <NpcTab campaignId={id} focusId={focus} onOpenChapter={openChapter} />}
         {activeTab === 'sidekicks' && <SidekickTab campaignId={id} partyLevel={campaign.character_level} />}
-        {activeTab === 'quests' && <QuestTab campaignId={id} />}
-        {activeTab === 'goals' && <GoalsTab campaignId={id} />}
+        {activeTab === 'quests' && <QuestTab focusId={focus} />}
+        {activeTab === 'goals' && <GoalsTab key={goalDraft} campaignId={id} draft={goalDraft} focusId={focus} />}
         {activeTab === 'inventory' && <InventoryTab campaignId={id} />}
         {activeTab === 'sessions' && (
           <ChapterList sessions={sessions} onRead={openChapter} />
         )}
-        {activeTab === 'notes' && <NotesTab campaignId={id} />}
+        {activeTab === 'notes' && <NotesView />}
         {activeTab === 'memory' && <MemoryTab campaignId={id} />}
         {activeTab === 'library' && <PdfLibrary campaignId={id} userId={user.id} />}
       </div>
@@ -209,6 +240,9 @@ export function CampaignPage() {
       />
 
       <HowToGuide game={game} open={showHowTo} onClose={() => setShowHowTo(false)} />
+      <NoteEditor />
+      <JournalToast />
     </div>
+    </JournalContext>
   )
 }

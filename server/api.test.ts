@@ -124,6 +124,12 @@ const OWNED: Route[] = [
   ['POST', `/game/${MINE}/roll`, { actionId: id(90) }],
   ['POST', `/game/${MINE}/leave`, {}],
   ['PATCH', `/rulebook/${id(19)}`, { system_id: 'dnd', kind: 'rules' }],
+  ['GET', `/journal/${MINE}`],
+  ['PUT', `/journal/${MINE}/entries/${id(91)}`, { comment: 'x' }],
+  ['DELETE', `/journal/${MINE}/entries/${id(91)}`],
+  ['PATCH', `/journal/${MINE}/state`, { recipe: 'shiv' }],
+  ['POST', `/journal/${MINE}/search`, { query: 'row' }],
+  ['GET', `/journal/${MINE}/messages/${id(12)}`],
 ]
 /** Routes that need a login but touch nothing owned. */
 const LOGIN_ONLY: Route[] = [

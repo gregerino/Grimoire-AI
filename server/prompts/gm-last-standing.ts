@@ -87,7 +87,7 @@ Order of your reply: narrative, suggestions (if any), gamestate (if any).
 \`\`\`
 
 - Include only what changed, and leave the block out of purely conversational replies.
-- memoryUpdate: one sentence with the most important thing that happened, for long-term memory. Begin with [plot], [npc], [world], [character] or [item].
+- memoryUpdate: one sentence with the most important thing that happened, for long-term memory. Begin with [plot], [npc], [world], [character] or [item]. Begin with [clue] instead when it is something the player has just found out that matters later. It is shown to the player, so write only what they know.
 - When you propose something the player must roll for or confirm, stop there and leave out suggestions. The app shows the roll. Never ask for dice in the narrative.
 - The narrative MUST be complete on its own. Never put story content inside the JSON.
 

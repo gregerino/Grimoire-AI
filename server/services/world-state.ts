@@ -196,7 +196,7 @@ export async function processGameState(
     const memoryCategory = gs.memoryUpdate.startsWith('[')
       ? gs.memoryUpdate.match(/^\[(plot|npc|world|character|item)\]/i)?.[1]?.toLowerCase() || 'plot'
       : 'plot'
-    const memoryContent = gs.memoryUpdate.replace(/^\[(plot|npc|world|character|item)\]\s*/i, '')
+    const memoryContent = gs.memoryUpdate.replace(/^\[(plot|npc|world|character|item|clue)\]\s*/i, '')
 
     await supabaseAdmin.from('campaign_memories').insert({
       campaign_id: campaignId,
@@ -209,6 +209,9 @@ export async function processGameState(
   }
 
   if (gs.questUpdate) {
+    // Chapter and story time, so the history can be read in the order it was played.
+    const { data: now } = await supabaseAdmin.from('campaigns').select('world_day, world_hour').eq('id', campaignId).maybeSingle()
+    const logged = (text: string) => ({ timestamp: new Date().toISOString(), text, ...(sessionId && { session_id: sessionId }), ...(now?.world_day != null && { day: now.world_day, hour: now.world_hour }) })
     const { data: existing } = await supabaseAdmin
       .from('quests')
       .select('id, updates, status, priority')
@@ -262,7 +265,7 @@ export async function processGameState(
     if (existing) {
       const prevUpdates = (existing.updates as Array<{ timestamp: string; text: string }>) || []
       const newUpdate = gs.questUpdate.update
-        ? [...prevUpdates, { timestamp: new Date().toISOString(), text: gs.questUpdate.update }]
+        ? [...prevUpdates, logged(gs.questUpdate.update)]
         : prevUpdates
 
       // The player owns personal goals: the DM may add to the log, nothing else.
@@ -284,7 +287,7 @@ export async function processGameState(
         .eq('id', existing.id)
     } else {
       const initialUpdates = gs.questUpdate.update
-        ? [{ timestamp: new Date().toISOString(), text: gs.questUpdate.update }]
+        ? [logged(gs.questUpdate.update)]
         : []
 
       await supabaseAdmin.from('quests').insert({

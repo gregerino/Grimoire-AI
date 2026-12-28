@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { User as SupabaseUser, Session } from '@supabase/supabase-js'
+import { clearLocal } from '@/lib/local'
 import { supabase } from '@/lib/supabase'
 import { setSentryUser, clearSentryUser } from '@/lib/sentry'
 
@@ -66,5 +67,6 @@ export const useAuthStore = create<AuthState>((set) => ({
   signOut: async () => {
     await supabase.auth.signOut()
     set({ user: null, session: null })
+    clearLocal()
   },
 }))

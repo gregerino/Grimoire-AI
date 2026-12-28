@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Dices, Loader2, Send } from 'lucide-react'
+import { Dices, Loader2, NotebookPen, Send } from 'lucide-react'
 import { MicButton } from '@/components/chat/MicButton'
 import { Button } from '@/components/ui/Button'
 import { useTr } from '@/lib/i18n'
@@ -18,6 +18,8 @@ interface Props {
   pendingRoll: string | null
   suggestions: string[]
   streaming: boolean
+  /** Opens the note field. Missing when notes cannot be saved. */
+  onNote?: () => void
   sttLang: SttLanguage
   onSttTranscript: (text: string) => void
 }
@@ -25,7 +27,7 @@ interface Props {
 const noop = () => {}
 
 export function PlayerInput({
-  manualRoll, input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, pendingRoll, suggestions, streaming, sttLang, onSttTranscript,
+  manualRoll, input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, pendingRoll, suggestions, streaming, onNote, sttLang, onSttTranscript,
 }: Props) {
   const tr = useTr()
   const field = useRef<HTMLTextAreaElement>(null)
@@ -116,6 +118,7 @@ export function PlayerInput({
         <div className="flex items-end gap-2">
           <textarea
             ref={field}
+            id="say"
             value={input}
             onChange={(e) => onInputChange(e.target.value)}
             onKeyDown={sendOnEnter(onSend)}
@@ -126,6 +129,14 @@ export function PlayerInput({
               listening ? 'border-blood-light' : 'border-navy hover:border-dusk'
             }`}
           />
+          {onNote && <button
+            onClick={onNote}
+            aria-label={tr('Anteckna', 'Take a note')}
+            title={tr('Anteckna', 'Take a note')}
+            className="flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-navy bg-dark-navy text-stone transition-colors hover:text-gold focus-ring lg:w-auto lg:px-3"
+          >
+            <NotebookPen className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" /><span className="hidden text-sm lg:inline">{tr('Anteckna', 'Take a note')}</span>
+          </button>}
           {manualRoll && <button
             onClick={() => setRollOpen((v) => !v)}
             aria-label={tr('Tärningsslag', 'Dice roll')}

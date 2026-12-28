@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express'
 import { gameModule } from '../games'
 import { isMotif } from '../../src/games/last-standing/motifs'
 import { levelFor } from '../../src/lib/ai-levels'
+import { mergeChanges, type Change } from '../../src/lib/journal'
 import { cleanNarrative } from '../../src/lib/narrative'
 import { filterSuggestions, parseSuggestions } from '../../src/lib/suggestions'
 import type { AiProvider, Campaign } from '../../src/types/database'
@@ -16,6 +17,7 @@ import type { StoryLanguage } from '../prompts/shared'
 import { changeGame, loadGame, type GameRow } from '../services/game-state'
 import { updateSceneMemory } from '../services/scene-memory'
 import { buildStoryRequest, TooLong } from '../services/story-context'
+import { clueIn, takeSnapshot, worldChanges } from '../services/turn-changes'
 import { parseGameState, processGameState, toPlayerGameState, type GameState } from '../services/world-state'
 
 export const chatRoutes = Router()
@@ -24,7 +26,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** Turns being answered by this server right now. */
 const inProgress = new Set<string>()
 
-interface SavedReply { content: string; suggested_actions?: string[] | null; mechanics?: unknown }
+interface SavedReply { id: string; changes?: Change[] | null; content: string; suggested_actions?: string[] | null; mechanics?: unknown }
 
 async function savedReply(sessionId: string, turnId: string): Promise<SavedReply | null> {
   // Before migration 019 the column is missing and nothing is found.
@@ -70,6 +72,8 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
       send({ content: earlier.content })
       if (earlier.suggested_actions?.length) send({ suggestions: earlier.suggested_actions })
       if (earlier.mechanics) send({ mechanics: earlier.mechanics })
+      send({ saved: { id: earlier.id } })
+      if (earlier.changes?.length) send({ changes: earlier.changes })
       if (engine && state) send({ game: engine.view(campaign, state) })
       done()
       res.end()
@@ -88,7 +92,7 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
       fallbackHistory: Array.isArray(history) ? history : [],
     })
     // Decided before the model answers, so a result that arrives meanwhile waits for its own story.
-    const telling = engine && state ? engine.untold(state) as { id: string }[] : []
+    const telling = engine && state ? engine.untold(state) as { id: string; changes?: Change[] }[] : []
 
     begin()
     const visible = new ControlBlockFilter()
@@ -110,19 +114,24 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
       // Saved here rather than by the browser, so a reload in the middle of
       // a reply neither loses it nor stores it twice.
       let saved: 'new' | 'already' | 'failed' = 'new'
-      if (session_id && narrative) saved = await saveReply(session_id, campaign_id, narrative, { suggested_actions: suggestions }, { turn_id: turnId ?? null, mechanics })
+      let messageId: string | null = null
+      if (session_id && narrative) ({ saved, id: messageId } = await saveReply(session_id, campaign_id, narrative, { suggested_actions: suggestions }, { turn_id: turnId ?? null, mechanics }))
       if (saved === 'failed') send({ saveFailed: true })
+      if (messageId) send({ saved: { id: messageId } })
       if (suggestions.length > 0) send({ suggestions })
       if (mechanics) send({ mechanics })
 
       const raw = parseGameState(text)
       if (saved !== 'already') {
+        const changes = telling.flatMap((t) => t.changes ?? [])
         const reported = raw && Object.fromEntries(game.fields.flatMap((key) => (raw[key] !== undefined ? [[key, raw[key]]] : []))) as GameState | null
         if (reported) {
           // Rewards in this game go through an offer, never straight into a bag.
           if (engine && reported.questUpdate) delete reported.questUpdate.reward
           if (!engine) send({ gameState: toPlayerGameState(reported) })
+          const before = await takeSnapshot(campaign_id)
           await processGameState(reported, campaign_id, session_id)
+          changes.push(...worldChanges(before, await takeSnapshot(campaign_id), clueIn(reported.memoryUpdate)))
         }
         if (engine) {
           const { data: fresh } = await supabaseAdmin.from('campaigns').select('*').eq('id', campaign_id).single()
@@ -130,15 +139,24 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
           const moved = reported?.locationUpdate && (!reported.locationUpdate.status || reported.locationUpdate.status === 'visited') ? reported.locationUpdate.type : undefined
           let notes: unknown[] = []
           let motif: string | undefined
+          let own: Change[] = []
           const row = await changeGame(campaign, (current) => {
             const result = engine.afterReply(now, current, raw as Record<string, unknown> | null, saved === 'failed' ? [] : telling.map((t) => t.id), moved)
             notes = result.notes
             motif = result.motif
+            own = engine.changes(current, result.row)
             return result.row
           })
           if (isMotif(motif) && motif !== campaign.scene_motif) await supabaseAdmin.from('campaigns').update({ scene_motif: motif }).eq('id', campaign_id)
           if (row) send({ game: engine.view(now, row) })
           for (const note of notes) send({ ruleNote: note })
+          changes.push(...own)
+        }
+        const shown = mergeChanges(changes)
+        if (messageId && shown.length > 0) {
+          send({ changes: shown })
+          // Before migration 020 there is no column: the list is then gone after a reload.
+          await supabaseAdmin.from('messages').update({ changes: shown }).eq('id', messageId)
         }
       }
     } catch (err) {
@@ -164,19 +182,19 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
   }
 })
 
-async function saveReply(sessionId: string, campaignId: string, content: string, suggested: { suggested_actions: string[] }, turn: { turn_id: string | null; mechanics: unknown }): Promise<'new' | 'already' | 'failed'> {
+async function saveReply(sessionId: string, campaignId: string, content: string, suggested: { suggested_actions: string[] }, turn: { turn_id: string | null; mechanics: unknown }): Promise<{ saved: 'new' | 'already' | 'failed'; id: string | null }> {
   const { data: session } = await supabaseAdmin.from('sessions').select('id, campaign_id').eq('id', sessionId).maybeSingle()
-  if (!session || session.campaign_id !== campaignId) return 'failed'
+  if (!session || session.campaign_id !== campaignId) return { saved: 'failed', id: null }
 
-  const insert = (row: Record<string, unknown>) => supabaseAdmin.from('messages').insert(row)
+  const insert = (row: Record<string, unknown>) => supabaseAdmin.from('messages').insert(row).select('id').single()
   const row = { session_id: sessionId, campaign_id: campaignId, role: 'assistant', content }
   // Newest columns first, then those from migration 018, then none of them.
-  const { error } = await writeWithOptional({ ...row, ...suggested }, turn, async (full) => {
+  const { data, error } = await writeWithOptional({ ...row, ...suggested }, turn, async (full) => {
     const result = await insert(full)
     return result.error && !('turn_id' in full) ? writeWithOptional(row, suggested, insert) : result
   })
-  if (error?.code === '23505') return 'already'
+  if (error?.code === '23505') return { saved: 'already', id: null }
   if (error) console.error('Could not save reply:', error.message)
-  return error ? 'failed' : 'new'
+  return error ? { saved: 'failed', id: null } : { saved: 'new', id: data!.id }
 }
 
