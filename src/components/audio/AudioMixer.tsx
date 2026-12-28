@@ -6,6 +6,7 @@ import { useSpeechStore, type TtsLanguage } from '@/stores/speechStore'
 import type { TtsTemperature } from '@/stores/speechStore'
 import { fetchTtsAudio } from '@/lib/api'
 import { useTr } from '@/lib/i18n'
+import type { GameInfo } from '@/games/types'
 
 const NARRATOR_PREVIEW = 'Hello there! I am your narrator for this campaign. Lets go on an adventure together.'
 
@@ -68,13 +69,12 @@ function Channel({ label, sub, icon, value, muted, onChange, onToggleMute, accen
   )
 }
 
-export function AudioMixer() {
+export function AudioMixer({ narrator }: { narrator: GameInfo['narrator'] }) {
   const tr = useTr()
   const store = useAudioStore()
   const {
     enabled: speechEnabled,
     autoRead,
-    defaultVoiceId,
     ttsLanguage,
     ttsVolume,
     ttsTemperature,
@@ -90,7 +90,7 @@ export function AudioMixer() {
     if (playing) return
     setPlaying(true)
     try {
-      const blob = await fetchTtsAudio(NARRATOR_PREVIEW, 'narrator', defaultVoiceId)
+      const blob = await fetchTtsAudio(NARRATOR_PREVIEW, 'narrator', narrator.voiceId)
       const url = URL.createObjectURL(blob)
       const audio = new Audio(url)
       audio.onended = () => { URL.revokeObjectURL(url); setPlaying(false) }
@@ -246,7 +246,7 @@ export function AudioMixer() {
             <div className="space-y-1">
               <label className="text-xs text-gray-400">{tr('Berättarröst', 'Narrator voice')}</label>
               <div className="flex items-center justify-between rounded border border-navy bg-dark-navy px-2 py-1.5">
-                <span className="text-xs text-parchment">Amelia Tyler / BG3</span>
+                <span className="text-xs text-parchment">{narrator.name}</span>
                 <button
                   onClick={playNarratorPreview}
                   disabled={playing}

@@ -8,14 +8,14 @@ const NARRATOR_PREVIEW = 'Hello there! I am your narrator for this campaign. Let
 
 export function SpeechSettingsPanel() {
   const tr = useTr()
-  const { enabled, autoRead, defaultVoiceId, ttsLanguage, ttsTemperature, setEnabled, setAutoRead, setTtsLanguage, setTtsTemperature } = useSpeechStore()
+  const { enabled, autoRead, ttsLanguage, ttsTemperature, setEnabled, setAutoRead, setTtsLanguage, setTtsTemperature } = useSpeechStore()
   const [playing, setPlaying] = useState(false)
 
   const playNarratorPreview = async () => {
     if (playing) return
     setPlaying(true)
     try {
-      const blob = await fetchTtsAudio(NARRATOR_PREVIEW, 'narrator', defaultVoiceId)
+      const blob = await fetchTtsAudio(NARRATOR_PREVIEW, 'narrator')
       const url = URL.createObjectURL(blob)
       const audio = new Audio(url)
       audio.onended = () => {

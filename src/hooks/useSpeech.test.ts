@@ -36,7 +36,6 @@ beforeEach(() => {
   })
 
   useSpeechStore.getState().setEnabled(true)
-  useSpeechStore.getState().setDefaultVoiceId(null)
 })
 
 describe('useSpeech', () => {
@@ -73,10 +72,11 @@ describe('useSpeech', () => {
     expect(fetchTtsAudio).toHaveBeenCalledWith('Jag ska krossa dig!', 'villain', null, 0.7)
   })
 
-  it('passes defaultVoiceId for narrator', async () => {
-    useSpeechStore.getState().setDefaultVoiceId('custom-voice-123')
+  it('reads the narrator with the voice of the game, also when it is known later', async () => {
+    const voice = { current: null as string | null }
     const { fetchTtsAudio } = await import('@/lib/api')
-    const { result } = renderHook(() => useSpeech())
+    const { result } = renderHook(() => useSpeech(voice))
+    voice.current = 'custom-voice-123'
     await act(async () => {
       result.current.speakPlain('Test')
       await new Promise((r) => setTimeout(r, 10))
@@ -84,10 +84,10 @@ describe('useSpeech', () => {
     expect(fetchTtsAudio).toHaveBeenCalledWith('Test', 'narrator', 'custom-voice-123', 0.7)
   })
 
-  it('does not pass defaultVoiceId for non-narrator speakers', async () => {
-    useSpeechStore.getState().setDefaultVoiceId('custom-voice-123')
+  it('does not use the narrator voice for other speakers', async () => {
+    const voice = { current: 'custom-voice-123' }
     const { fetchTtsAudio } = await import('@/lib/api')
-    const { result } = renderHook(() => useSpeech())
+    const { result } = renderHook(() => useSpeech(voice))
     await act(async () => {
       result.current.speakPlain('Test', 'villain')
       await new Promise((r) => setTimeout(r, 10))

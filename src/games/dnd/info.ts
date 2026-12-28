@@ -13,6 +13,7 @@ export const DND: GameInfo = {
   optionalRules: [],
   exampleRoll: ['T20 + 5 mot svårighet 15', 'd20 + 5 against difficulty 15'],
   cover: '/bg-1.jpg',
+  narrator: { name: 'Amelia Tyler / BG3', voiceId: 'lime-fern-6875__amelia_tyler_bg3' },
   terms: {
     newCampaign: ['Ny D&D-kampanj', 'New D&D campaign'],
     diary: ['Äventyrsdagbok', 'Adventure diary'],

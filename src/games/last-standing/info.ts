@@ -20,6 +20,7 @@ export const LAST_STANDING: GameInfo = {
   ],
   exampleRoll: ['T10 + 1 mot svårighet 7', 'd10 + 1 against difficulty 7'],
   cover: '/games/last-standing/omslag-360.webp',
+  narrator: { name: 'Joel Miller', voiceId: 'lime-fern-6875__joel_miller' },
   terms: {
     newCampaign: ['Ny Last Standing-kampanj', 'New Last Standing campaign'],
     diary: ['Överlevarjournal', "Survivor's journal"],

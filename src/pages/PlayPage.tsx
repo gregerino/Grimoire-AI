@@ -120,7 +120,8 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   useQuietMode()
 
   // --- Voice and sound ---
-  const { speakPlain, enqueueSentence, stop, pause, resume, resetStopped, speaking, paused } = useSpeech()
+  const narratorVoice = useRef<string | null>(null)
+  const { speakPlain, enqueueSentence, stop, pause, resume, resetStopped, speaking, paused } = useSpeech(narratorVoice)
   const speechEnabled = useSpeechStore((s) => s.enabled)
   const autoRead = useSpeechStore((s) => s.autoRead)
   const ttsLanguage = useSpeechStore((s) => s.ttsLanguage)
@@ -175,6 +176,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   })
   const { campaign, moment, messages, streaming } = play
   const gameInfo = campaign ? gameOrNull(campaign) : null
+  useEffect(() => { narratorVoice.current = gameInfo?.narrator.voiceId ?? null }, [gameInfo])
   const unknownGame = !!campaign && !gameInfo
   usePageTheme(campaign ? themeOf(campaign) : rememberedTheme(campaignId))
   const ui = gameInfo ? gameUi(gameInfo.id).play : undefined
@@ -558,7 +560,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                 onNewSession={() => void endSession(false)}
               />
             )}
-            {panel.tab === 'audio' && <AudioMixer />}
+            {panel.tab === 'audio' && gameInfo && <AudioMixer narrator={gameInfo.narrator} />}
             {panel.tab === 'memory' && <MemoryTab campaignId={campaignId} />}
             {panel.tab === 'library' && <PdfLibrary campaignId={campaignId} userId={userId} />}
           </AreaPanel>

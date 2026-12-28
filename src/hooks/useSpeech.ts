@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type RefObject } from 'react'
 import { useSpeechStore, type VoiceProfileKey } from '@/stores/speechStore'
 import { fetchTtsAudio } from '@/lib/api'
 
@@ -14,7 +14,8 @@ interface QueueItem {
   prefetched?: Promise<Blob>
 }
 
-export function useSpeech() {
+/** `narratorVoice` holds the voice of the current game. It is a ref because the game is known after the first render. */
+export function useSpeech(narratorVoice?: RefObject<string | null>) {
   const [speaking, setSpeaking] = useState(false)
   const [paused, setPaused] = useState(false)
   const queueRef = useRef<QueueItem[]>([])
@@ -92,13 +93,13 @@ export function useSpeech() {
 
   const enqueue = useCallback(
     (text: string, speaker: VoiceProfileKey = 'narrator') => {
-      const { enabled, defaultVoiceId } = useSpeechStore.getState()
+      const { enabled } = useSpeechStore.getState()
       if (!enabled || !text.trim()) return
-      const voiceId = speaker === 'narrator' ? defaultVoiceId : null
+      const voiceId = speaker === 'narrator' ? narratorVoice?.current ?? null : null
       queueRef.current.push({ text, speaker, voiceId })
       if (!activeRef.current) processQueue()
     },
-    [processQueue],
+    [processQueue, narratorVoice],
   )
 
   const speak = useCallback(

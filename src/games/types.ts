@@ -36,6 +36,8 @@ export interface GameInfo {
   optionalRules: OptionalRule[]
   exampleRoll: Bilingual
   cover: string
+  /** Reads the story aloud. `voiceId` is the voice's id at Inworld. */
+  narrator: { name: string; voiceId: string }
   terms: {
     newCampaign: Bilingual
     diary: Bilingual
