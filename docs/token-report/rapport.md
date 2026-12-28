@@ -51,7 +51,7 @@ Källor: [Claude](https://platform.claude.com/docs/en/models/sonnet-4-6/overview
 1. **Instruktionerna är störst**, 4 340 token i D&D. De ligger först och kan cachas, så de kostar främst när cachen har hunnit gå ut mellan dragen. Kontrollera andelen ur cache i Användning efter några riktiga sessioner innan du kortar mer.
 2. **Resonemang** kan bli den största posten för gpt-6.3-astra. Jämför kolumnen i Användning innan du ändrar nivå.
 3. **Sökning i böcker** görs i nästan varje drag när kampanjen har böcker. Texten är liten, men sökningen kan begränsas till regelfrågor om den sällan ger träff.
-4. claude-sonnet-4-6 finns kvar till tidigast 2027-02-17. Leverantören föreslår claude-sonnet-5-6. Jag har inte bytt modell.
+4. claude-sonnet-4-6 finns kvar till tidigast 2027-02-17. Appen använder claude-sonnet-5-6 sedan 2026-12-28. Siffrorna ovan är mätta före bytet.
 
 ## Köra om mätningen
 

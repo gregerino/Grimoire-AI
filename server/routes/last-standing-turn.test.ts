@@ -306,7 +306,7 @@ describe('models', () => {
     await turn('One.', 'A.', { provider: 'claude' })
     const state = structuredClone(survivor())
     await turn('Two.', 'B.', { provider: 'openai' })
-    expect(app.requests.map((r) => r.model)).toEqual(['claude-sonnet-4-6', 'gpt-6.3-astra'])
+    expect(app.requests.map((r) => r.model)).toEqual(['claude-sonnet-5-6', 'gpt-6.3-astra'])
     expect(app.requests[1].messages.map((m) => m.content).join()).toContain('A.')
     const plain = (text: string) => text.replace(/\s+/g, ' ')
     expect(plain(app.requests[1].system)).toBe(plain(app.requests[0].system))
@@ -322,12 +322,20 @@ describe('models', () => {
     await turn('Two.', 'B.', { provider: 'openai' })
     expect(app.db.tables.ai_usage).toMatchObject([
       { status: 'error', attempt: 1, input_tokens: null },
-      { status: 'ok', attempt: 2, input_tokens: 160, cached_tokens: 60, output_tokens: 20, system_id: 'last-standing', task: 'story' },
+      { status: 'ok', attempt: 2, input_tokens: 160, cached_tokens: 60, output_tokens: 20, reasoning_tokens: 7, system_id: 'last-standing', task: 'story' },
       { status: 'ok', attempt: 1, input_tokens: 160, cached_tokens: 60, output_tokens: 20, reasoning_tokens: 5 },
     ])
     const { groups } = (await app.call('GET', '/ai/usage')).body
     expect(groups.find((g: { provider: string }) => g.provider === 'claude')).toMatchObject({ calls: 2, failed: 1, input: 160, cached: 60, withoutNumbers: 1 })
     expect(JSON.stringify(app.db.tables.ai_usage)).not.toMatch(/One|Two|Vera/)
+  })
+
+  it('keeps the cost of a model that has been replaced', async () => {
+    await turn('One.', 'A.')
+    Object.assign(app.db.tables.ai_usage[0], { model: 'claude-sonnet-4-6', input_tokens: 1000, cached_tokens: 0, cache_write_tokens: 0, output_tokens: 100 })
+    const { groups, models } = (await app.call('GET', '/ai/usage')).body
+    expect(groups[0]).toMatchObject({ modelName: 'Claude Sonnet 4.6', cost: 0.0045 })
+    expect(models.map((m: { id: string }) => m.id)).not.toContain('claude-sonnet-4-6')
   })
 
   it('refuses a message that is too long instead of cutting it', async () => {
@@ -340,7 +348,8 @@ describe('models', () => {
     expect((await app.call('PUT', '/ai/settings', { level: 'detailed', perModel: { 'gpt-6.3-astra': 'sparse', other: 'sparse' } })).body.settings).toEqual({ level: 'detailed', perModel: { 'gpt-6.3-astra': 'sparse' } })
     await turn('One.', 'A.')
     await turn('Two.', 'B.', { provider: 'openai' })
-    expect(app.requests[0].body.max_tokens).toBe(4000)
+    expect(app.requests[0].body.max_tokens).toBe(4000 + 6000)
+    expect(app.requests[0].body.output_config).toEqual({ effort: 'low' })
     expect(app.requests[1].body.max_completion_tokens).toBe(1500 + 6000)
   })
 })

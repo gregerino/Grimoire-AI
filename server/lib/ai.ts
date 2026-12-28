@@ -79,20 +79,26 @@ async function callClaude(model: ModelProfile, request: Request): Promise<Reply 
     max_tokens: request.maxOutput + model.reasoningReserve,
     ...(request.system?.length && { system: request.system.map(block) }),
     messages: request.messages.map((m) => ({ role: m.role, content: [block(m)] })),
+    ...(model.effort && { output_config: { effort: request.task === 'story' ? model.effort.story : model.effort.background } }),
   }
   const read = (u: Anthropic.Usage): Usage => {
     const cached = u.cache_read_input_tokens ?? 0
     const cacheWrite = u.cache_creation_input_tokens ?? 0
     // Anthropic counts cached tokens beside input_tokens, OpenAI inside.
-    return { input: u.input_tokens + cached + cacheWrite, cached, cacheWrite, output: u.output_tokens, reasoning: null }
+    return { input: u.input_tokens + cached + cacheWrite, cached, cacheWrite, output: u.output_tokens, reasoning: u.output_tokens_details?.thinking_tokens ?? null }
   }
   let message: Anthropic.Message
+  let thought: number | null = null
   let usage = NO_USAGE
   try {
     if (request.onText) {
       const stream = anthropic.messages.stream(params, { signal: request.signal })
       stream.on('text', request.onText)
-      stream.on('streamEvent', (event) => { if (event.type === 'message_start') usage = { ...read(event.message.usage), output: null } })
+      stream.on('streamEvent', (event) => {
+        if (event.type === 'message_start') usage = { ...read(event.message.usage), output: null }
+        // The SDK leaves this number out of the final message.
+        if (event.type === 'message_delta') thought = event.usage.output_tokens_details?.thinking_tokens ?? null
+      })
       message = await stream.finalMessage()
     } else {
       message = await anthropic.messages.create(params, { signal: request.signal, timeout: 90_000 })
@@ -101,6 +107,7 @@ async function callClaude(model: ModelProfile, request: Request): Promise<Reply 
     throw new CallFailed(err, usage)
   }
   usage = read(message.usage)
+  if (request.onText) usage.reasoning = thought
   if (message.stop_reason === 'refusal') throw new CallFailed(new Error('The model declined to answer'), usage)
   return { text: message.content.map((b) => (b.type === 'text' ? b.text : '')).join(''), cutOff: message.stop_reason === 'max_tokens', usage }
 }
