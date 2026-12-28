@@ -2,6 +2,7 @@
 // Last Standing from the outside: creation, rolls, the story and what must
 // stay apart. The rules themselves are tested in src/games/last-standing.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { canRequestCheck, checkRequest } from '../../src/games/last-standing/check-request'
 import { BIO } from '../../src/games/last-standing/data'
 import type { GameView } from '../../src/games/last-standing/view'
 import type { Survivor } from '../../src/games/last-standing/state'
@@ -84,6 +85,22 @@ describe('a turn', () => {
     expect((saved().pending as { roll: { purpose: { dc: number } } }).roll.purpose.dc).toBe(9)
     expect(res.text).not.toMatch(/SECRET|"dc"|purpose|"loot"|difficult/)
     expect(JSON.stringify(await view())).not.toMatch(/SECRET|"dc"|purpose|"loot"|difficult/)
+  })
+
+  it('gives the player the check they asked for', async () => {
+    const [line] = checkRequest('instinct', 'lyssnar efter patrullen')
+    expect(line).toBe('🎲 Instinkt: lyssnar efter patrullen')
+    const res = await turn(line, `You hold your breath.${block('gamestate', check)}`)
+    expect(prompt()).toContain(`[PLAYER]\n${line}`)
+    expect(prompt()).toContain('Instinkt or Instinct = instinct')
+    const game = res.events.find((e) => e.game)!.game as GameView
+    expect(game.pending).toMatchObject({ kind: 'roll', roll: { skill: 'instinct' } })
+    // One roll at a time, and the result is told before the next request.
+    expect(canRequestCheck(game)).toBe(false)
+    const rolled = (await roll([8])).body.game as GameView
+    expect(canRequestCheck(rolled)).toBe(false)
+    await turn('🎲', 'Steps.')
+    expect(canRequestCheck(await view())).toBe(true)
   })
 
   it('is settled by the app, told once, and explained', async () => {

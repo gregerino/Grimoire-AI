@@ -502,6 +502,11 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                   <PlayerInput
                     onNote={journal.status === 'ready' || journal.status === 'loading' ? () => journal.compose() : undefined}
                     manualRoll={!ui}
+                    rollRequest={ui && game && ui.canRequestCheck(game) ? (close) => (
+                      <Suspense fallback={null}>
+                        <ui.CheckRequest busy={rules.busy || streaming || play.ending} ask={(text) => void send(text).then((sent) => { if (sent) close() })} />
+                      </Suspense>
+                    ) : undefined}
                     input={input}
                     onInputChange={setInput}
                     onSend={() => void say()}

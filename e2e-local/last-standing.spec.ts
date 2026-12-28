@@ -33,6 +33,26 @@ test('a check: saved before the dice, kept over a reload, settled once and expla
   await expect(page.locator('details[open]').last()).toContainText(/s\.\s*\d+/)
 })
 
+test('the player can ask for a check and gets the roll card', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await turn(page, 'I enter.', 'The hall is dark.')
+  const dice = page.getByRole('button', { name: 'Begär ett slag', exact: true })
+  await dice.click()
+  const form = page.getByRole('form', { name: 'Begär ett slag' })
+  await form.getByRole('combobox', { name: 'Färdighet' }).selectOption({ label: 'Medicin' })
+  await form.getByRole('textbox').fill('undersöker såret')
+  await shot(page, 'ls-ask-390')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await reply('You fold the cloth back.', { check: { skill: 'medicine', difficulty: 'normal', reason: 'Reads the wound' } })
+  await form.getByRole('button', { name: 'Begär slag' }).click()
+  await expect(page.getByText('🎲 Medicin: undersöker såret')).toBeVisible()
+  await expect(waiting(page)).toContainText('Medicin')
+  await expect(form).toHaveCount(0)
+  await expect(dice).toHaveCount(0)
+})
+
 test('a fight is fought with the rules of the book, one story per round', async ({ page }) => {
   await reset(bothGames())
   await page.goto(lsPlay)

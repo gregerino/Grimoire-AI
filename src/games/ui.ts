@@ -2,6 +2,7 @@
 import { lazy, type ComponentType } from 'react'
 import { DND_CLASSES, dndSummary, emptyDndCharacter, type DndCharacter } from './dnd/character'
 import { characterProblem, emptyCharacter, survivorSummary, type LastStandingCharacter } from './last-standing/character'
+import { canRequestCheck } from './last-standing/check-request'
 import type { Action, RollInput } from './last-standing/engine'
 import type { GameView } from './last-standing/view'
 import type { Bilingual } from './types'
@@ -17,6 +18,7 @@ export interface PlayProps {
   leave: () => void
   tell: () => void
 }
+export interface CheckRequestProps { busy: boolean; ask: (text: string) => void }
 type Tabs = Record<string, Bilingual>
 /** For games with rules calculated by the app. Others use the D&D view. */
 export interface PlayUi {
@@ -24,6 +26,9 @@ export interface PlayUi {
   Tray: ComponentType<PlayProps>
   /** `focus` is a part of the tab to bring into view. */
   Panel: ComponentType<PlayProps & { tab: string; focus?: string | null }>
+  /** Lets the player ask for a check of their own choice. */
+  CheckRequest: ComponentType<CheckRequestProps>
+  canRequestCheck: (game: GameView) => boolean
   character: { label: Bilingual; tabs: Tabs }
   diary: { label: Bilingual; tabs: Tabs }
   combat: { label: Bilingual; tabs: Tabs }
@@ -56,6 +61,8 @@ const lastStanding: GameUi<LastStandingCharacter> = {
     Status: lazy(() => import('./last-standing/ui/Status').then((m) => ({ default: m.Status }))),
     Tray: lazy(() => import('./last-standing/ui/Tray').then((m) => ({ default: m.Tray }))),
     Panel: lazy(() => import('./last-standing/ui/Panel').then((m) => ({ default: m.Panel }))),
+    CheckRequest: lazy(() => import('./last-standing/ui/CheckRequest').then((m) => ({ default: m.CheckRequest }))),
+    canRequestCheck,
     character: { label: ['Överlevare', 'Survivor'], tabs: { survivor: ['Läge och utrustning', 'Status and gear'], profile: ['Profil', 'Profile'], workshop: ['Arbetsbänk', 'Workbench'], perks: ['Uppgraderingar', 'Upgrades'] } },
     diary: { label: ['Journal', 'Journal'], tabs: { now: ['Just nu', 'Right now'], chapters: ['Reselogg', 'Travel log'], quests: ['Uppdrag', 'Quests'], goals: ['Mål och anteckningar', 'Goals and notes'] } },
     combat: { label: ['Fara', 'Danger'], tabs: { encounter: ['Konfrontation', 'Encounter'] } },

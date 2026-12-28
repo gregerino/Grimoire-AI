@@ -1,5 +1,5 @@
 import type { Campaign } from '../../src/types/database'
-import { DIFFICULTIES, ENEMIES, LOOT_THEMES, SKILLS } from '../../src/games/last-standing/data'
+import { DIFFICULTIES, ENEMIES, LOOT_THEMES, SKILL_NAMES, SKILLS } from '../../src/games/last-standing/data'
 import type { Survivor } from '../../src/games/last-standing/state'
 import { HIGHLIGHTS, LANGUAGE, PEOPLE, SUGGESTIONS, THREADS, TURN_DATA, VOICE, type StoryLanguage } from './shared'
 
@@ -37,6 +37,7 @@ Propose at most one of action, check, encounter, boost, offer or event in a repl
 - skill: ${SKILLS.join(', ')}
 - difficulty: ${DIFFICULTIES.join(', ')}
 - "edge": 1 or -1 only when the circumstances clearly help or hinder. "stealth": true when moving unseen. "fleeing": true when running away.
+- The player may ask for a check with a message that begins with 🎲 and the name of a skill (${SKILLS.map((id) => `${SKILL_NAMES[id].join(' or ')} = ${id}`).join(', ')}). What they want to do may follow. Without it, take it from the scene. Set the scene in one or two sentences and propose a check with exactly that skill, even if you would have chosen another one or none. You still choose the difficulty. Only if the words describe an act listed under "action", pass on that act instead. If the attempt is plainly impossible, show why in the fiction and propose nothing. A request is not a result: never tell how it goes.
 
 "encounter": when infected or hostile people become part of the scene:
   { "enemies": [{ "type": "runner", "count": 2 }], "awareness": "undetected|alert|detected", "distance": "near|far", "initiator": "player|enemy", "cover": 0, "cluster": 0 }
