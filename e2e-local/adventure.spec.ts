@@ -1,4 +1,5 @@
 import { daysAgo, expect, input, OTHER, reply, reset, sevenSessions, state, test, turn, USER, uuid } from './setup'
+import { area, heading, inside, unfold } from './panel'
 
 const C = uuid(1)
 const play = `/campaign/${C}/play`
@@ -126,8 +127,8 @@ test('5. similar names are a question for the player, within one campaign', asyn
   await page.goto(play)
   await turn(page, 'I wave back.', 'A woman waves.', { npcInteraction: { npcName: 'Alma Rosental', type: 'conversation', summary: 'She sold you bread.', sentiment: 'positive' } })
   await expect.poll(async () => (await count('npc_reviews')) + (await count('npc_interaction_logs'))).toBeGreaterThan(1)
-  await page.getByRole('button', { name: 'Världen' }).click()
-  await page.getByRole('tab', { name: 'Personer' }).click()
+  await area(page, /^Världen/).click()
+  await unfold(page, 'Personer')
   await expect(page.getByText('You promised Alma to find her brother.')).toBeVisible()
   await expect(page.locator('body')).not.toContainText('OTHER-CAMPAIGN')
   if (await count('npc_reviews')) {
@@ -138,8 +139,8 @@ test('5. similar names are a question for the player, within one campaign', asyn
   expect(logs.filter((l) => l.npc_id === uuid(60))).toHaveLength(2)
   expect(logs.filter((l) => l.npc_id === uuid(61))).toHaveLength(0)
   // Undiscovered places are not listed.
-  await page.getByRole('tab', { name: 'Platser' }).click()
-  await expect(page.getByText('Old Mill').first()).toBeVisible()
+  await unfold(page, 'Platser')
+  await expect(inside(page).getByRole('region', { name: 'Platser' })).toContainText('Old Mill')
   await expect(page.getByText('Sunken Vault')).toHaveCount(0)
 })
 
@@ -195,16 +196,16 @@ test('7. an old chapter can be read without changing anything', async ({ page })
   await expect(page.getByTestId('intro-returning')).toBeVisible()
   await untouched(async () => {
     await page.getByRole('button', { name: 'Dagbok', exact: true }).click()
-    await page.getByRole('tab', { name: 'Kapitel' }).click()
+    await unfold(page, 'Kapitel')
     await page.getByRole('button', { name: /Chapter title 7/ }).click()
     const chapter = page.getByRole('main')
     await expect(chapter).toContainText('Rain fell over the Old Mill.')
     await expect(chapter).not.toContainText('*')
     const name = chapter.getByRole('button', { name: 'Alma', exact: true }).first()
     await name.click()
-    await expect(page.getByRole('dialog', { name: 'Alma Rosenthal' })).toBeVisible()
+    await expect(heading(page, 'Alma Rosenthal')).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Alma Rosenthal' })).toHaveCount(0)
+    await expect(heading(page, 'Alma Rosenthal')).toHaveCount(0)
     await page.goto(play)
     await expect(page.getByTestId('intro-returning')).toContainText('Do you follow the tracks north?')
   })
@@ -216,9 +217,9 @@ test('before migration 018 the campaign still opens and plays', async ({ page })
   await page.goto(play)
   await expect(page.locator('[data-testid^="intro-"]')).toBeVisible()
   await turn(page, 'I wait.', 'The wind turns.')
-  await page.getByRole('button', { name: 'Världen' }).click()
-  await page.getByRole('tab', { name: 'Personer' }).click()
-  await expect(page.getByText('Alma Rosenthal')).toBeVisible()
+  await area(page, /^Världen/).click()
+  await unfold(page, 'Personer')
+  await expect(inside(page).getByRole('region', { name: 'Personer' })).toContainText('Alma Rosenthal')
 })
 
 test('ending a chapter writes it once and opens it', async ({ page }) => {

@@ -12,7 +12,7 @@ import { JournalTrouble } from './NotesView'
 import { SinceLast } from './SinceLast'
 
 /** Where the player is and what they are doing, from saved things only. */
-export function NowView({ children }: { children?: ReactNode }) {
+export function NowView({ children, compact }: { children?: ReactNode; /** Without the note button, where there is a note field beside it. */ compact?: boolean }) {
   const tr = useTr()
   const { status, started, reload, campaign, nav, compose, edit, state, ...data } = useJournal()
   const now = resolveNow({ ...data, placeId: campaign?.current_location_id ?? null, followed: state.followed })
@@ -91,7 +91,7 @@ export function NowView({ children }: { children?: ReactNode }) {
 
       <JournalTrouble status={status} onRetry={() => void reload()} />
       <div className="flex flex-wrap gap-2">
-        {status === 'ready' && <Button variant="outline" className="h-11" icon={<NotebookPen className="h-4 w-4" aria-hidden="true" />} onClick={() => compose()}>{tr('Anteckna', 'Take a note')}</Button>}
+        {status === 'ready' && !compact && <Button variant="outline" className="h-11" icon={<NotebookPen className="h-4 w-4" aria-hidden="true" />} onClick={() => compose()}>{tr('Anteckna', 'Take a note')}</Button>}
         {followed && <Button variant="ghost" className="h-11" onClick={() => nav.openTarget(followed.kind, followed.quest.id)}>{followed.kind === 'goal' ? tr('Visa mål', 'Show goal') : tr('Visa uppdrag', 'Show quest')}</Button>}
       </div>
     </div>

@@ -1,8 +1,8 @@
 // What the player needs to pick up the story. Only saved things the player
 // already knows about: a part without anything saved is left out.
 import type { Npc, Quest, Session, WorldLocation } from '../types/database'
-import { sourceOf, type Change, type Followed, type JournalEntry, type Source, type TurnChanges } from './journal'
-import { resolveMerged } from './npc-match'
+import { placeIdsOf, sourceOf, type Change, type Followed, type JournalEntry, type Source, type TurnChanges } from './journal'
+import { normalizeName, resolveMerged } from './npc-match'
 
 export interface NowInput {
   placeId: string | null
@@ -57,7 +57,7 @@ export function resolveNow({ placeId, npcs, places, quests, sessions, entries, c
   const near = new Set(people.map((p) => p.id))
   const relevance = (e: JournalEntry) =>
     (quest && e.quest_ids.includes(quest.id) ? 4 : 0) + (e.pinned ? 3 : 0) +
-    (place && (e.location_id === place.id || e.location_ids.includes(place.id)) ? 2 : 0) +
+    (place && placeIdsOf(e).includes(place.id) ? 2 : 0) +
     (e.npc_ids.some((id) => { const n = npcs.find((x) => x.id === id); return n && near.has(resolveMerged(n, npcs).id) }) ? 1 : 0)
   const own: NowClue[] = entries
     .filter((e) => e.kind === 'clue')
@@ -65,16 +65,24 @@ export function resolveNow({ placeId, npcs, places, quests, sessions, entries, c
     .map((e) => ({ key: e.id, text: textOf(e), entry: e, source: sourceOf(e) }))
   const told: NowClue[] = changes.flatMap((t) => t.changes.filter((c) => c.key === 'clue' && c.text).map((c) => ({ key: t.message_id, text: c.text!, source: turnSource(t) })))
 
+  // A clue the player saved from the story is also in the list of changes. It is shown once, as the player's own.
+  const seen = new Set<string>()
+  const clues = [...own, ...told].filter((c) => {
+    const text = normalizeName(c.text)
+    return !seen.has(text) && seen.add(text)
+  }).slice(0, MAX_CLUES)
+  const shown = new Set(clues.map((c) => c.key))
+
   const chapter = sessions.filter((s) => s.ended_at).sort((a, b) => b.ended_at!.localeCompare(a.ended_at!))[0]
   const questions: Now['questions'] = [
     ...(chapter?.open_question ? [{ key: chapter.id, text: chapter.open_question, source: { kind: 'chapter' as const, sessionId: chapter.id, messageId: null } }] : []),
-    ...entries.filter((e) => e.comment.trim().endsWith('?')).map((e) => ({ key: e.id, text: e.comment.trim(), entry: e, source: sourceOf(e) })),
+    ...entries.filter((e) => e.comment.trim().endsWith('?') && !shown.has(e.id)).map((e) => ({ key: e.id, text: e.comment.trim(), entry: e, source: sourceOf(e) })),
   ].slice(0, 2)
 
   return {
     place, people, latest, questions,
     followed: quest && followed ? { kind: followed.kind, quest, done: isDone(quest) } : null,
-    clues: [...own, ...told].slice(0, MAX_CLUES),
+    clues,
   }
 }
 

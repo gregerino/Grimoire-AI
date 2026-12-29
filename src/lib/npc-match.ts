@@ -28,6 +28,26 @@ function significantWords(name: string): string[] {
   return normalizeName(name).split(' ').filter((w) => w && !TITLES.has(w))
 }
 
+const ARTICLES = new Set(['the', 'a', 'an', 'den', 'det', 'de', 'en', 'ett'])
+/** Words that say what someone is, not what they are called. */
+const DESCRIPTIONS = new Set([...TITLES,
+  'doctor', 'sergeant', 'officer', 'guard', 'man', 'woman', 'boy', 'girl', 'stranger', 'little', 'big', 'uncle', 'aunt',
+  'kapten', 'doktor', 'sergeant', 'herr', 'fru', 'froken', 'syster', 'broder', 'far', 'mor', 'farbror', 'moster', 'faster', 'gamla', 'gamle', 'unga', 'unge', 'lilla', 'lille', 'stora', 'store',
+  'mannen', 'kvinnan', 'pojken', 'flickan', 'vakten', 'framlingen', 'soldaten', 'barnet'])
+
+/**
+ * What people call someone for short: "Alma" for Alma Rosenthal and "Reyes" for
+ * Captain Reyes. Null for a description such as "Mannen i kedjor", where one
+ * word on its own could mean anybody.
+ */
+export function shortName(name: string): string | null {
+  const words = name.trim().split(/\s+/)
+  if (words.length < 2 || ARTICLES.has(normalizeName(words[0]))) return null
+  while (words.length > 1 && DESCRIPTIONS.has(normalizeName(words[0]))) words.shift()
+  const first = words[0]
+  return first.length > 3 && !DESCRIPTIONS.has(normalizeName(first)) && words.every((w) => /^\p{Lu}/u.test(w)) ? first : null
+}
+
 /** One letter added, missing or swapped for another, in words long enough to tell. */
 function almostSameWord(a: string, b: string): boolean {
   if (a === b) return true

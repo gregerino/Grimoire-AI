@@ -38,6 +38,13 @@ export interface JournalEntry {
 }
 export type EntryInput = Partial<Omit<JournalEntry, 'id' | 'campaign_id' | 'created_at' | 'updated_at'>>
 
+/** Every place a note belongs to. Older notes only have the place where they were written. */
+export const placeIdsOf = (e: Pick<EntryInput, 'location_id' | 'location_ids'>): string[] =>
+  [...new Set([...(e.location_id ? [e.location_id] : []), ...(e.location_ids ?? [])])]
+/** Taking a place away also takes away that the note was written there, or it would still be shown on the place. */
+export const withPlaces = (e: Pick<EntryInput, 'location_id'>, ids: string[]): EntryInput =>
+  ({ location_ids: ids, location_id: e.location_id && ids.includes(e.location_id) ? e.location_id : null })
+
 export interface Followed { kind: 'quest' | 'goal'; id: string }
 export interface JournalState { followed: Followed | null; recipe: string | null; seen_at: string | null }
 export const EMPTY_STATE: JournalState = { followed: null, recipe: null, seen_at: null }
@@ -140,7 +147,9 @@ export function speakerOf<T extends Named>(paragraph: string, quote: string, peo
   return named.length === 1 ? named[0] : null
 }
 
-export const SEARCH_GROUPS = ['people', 'places', 'quests', 'goals', 'clues', 'notes', 'talk'] as const
+export const SEARCH_GROUPS = ['people', 'places', 'notes', 'clues', 'quests', 'goals', 'chapters', 'talk'] as const
+/** The id of the hit that leads to the free page, which is one text and has no id of its own. */
+export const FREE_PAGE = 'free-page'
 export type SearchGroup = (typeof SEARCH_GROUPS)[number]
 export interface SearchHit {
   group: SearchGroup
@@ -153,6 +162,10 @@ export interface SearchHit {
   kind?: EntryKind
   session_id?: string
   role?: 'user' | 'assistant'
+  /** People and places a note is linked to, or where a person is. */
+  linked?: string[]
+  /** The day in the story a note was written. */
+  day?: number
 }
 
 /** Where in the story something was said. */

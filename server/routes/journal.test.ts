@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BIO } from '../../src/games/last-standing/data'
 import type { Survivor } from '../../src/games/last-standing/state'
-import type { Change, SearchHit } from '../../src/lib/journal'
+import { FREE_PAGE, type Change, type SearchHit } from '../../src/lib/journal'
 import { block, OWNER, STRANGER, TestApp, testId as id } from '../test/app'
 
 const app = new TestApp()
@@ -96,6 +96,16 @@ describe('saving a note', () => {
 })
 
 describe('access', () => {
+  it('can still be changed when someone it is linked to is gone, and a new link must lead somewhere', async () => {
+    const note = newId()
+    await save({ comment: 'Fråga honom', npc_ids: [TOBLEN, SILDAR], location_ids: [CHAPEL] }, note)
+    app.db.tables.npcs = app.db.tables.npcs.filter((n) => n.id !== TOBLEN)
+    const { status, body } = await save({ comment: 'Fråga någon', npc_ids: [TOBLEN, SILDAR], location_ids: [] }, note)
+    expect(status).toBe(200)
+    expect(body.entry).toMatchObject({ comment: 'Fråga någon', npc_ids: [SILDAR], location_ids: [] })
+    expect((await save({ comment: 'x', npc_ids: [TOBLEN] })).status).toBe(422)
+    expect((await save({ comment: 'x', npc_ids: [FOREIGN] }, note)).status).toBe(422)
+  })
   it('hides notes from other players, also with the right id', async () => {
     const e = newId()
     await save({ comment: 'mine' }, e)
@@ -195,6 +205,15 @@ describe('search', () => {
     expect(await search('Sildar the Grey')).toMatchObject([{ id: SILDAR, title: 'Sildar Hallwinter', alias: 'Sildar the Grey' }])
     app.db.tables.npcs.push({ ...app.db.tables.npcs[0], id: newId(), name: 'Toblen', description: null })
     expect((await search('toblen'))[0].title).toBe('Toblen')
+  })
+  it('finds chapters, the free page, and notes by who they are about', async () => {
+    app.db.tables.sessions[0] = { ...app.db.tables.sessions[0], title: 'Klockorna', summary: 'De ringde tretton gånger.', ended_at: '2026-01-01T12:00:00Z' }
+    await save({ comment: 'Han vet mer', npc_ids: [TOBLEN], location_ids: [CHAPEL] })
+    expect(await search('tretton')).toEqual([expect.objectContaining({ group: 'chapters' })])
+    expect(await search('zirkonviolett')).toEqual([expect.objectContaining({ group: 'notes', id: FREE_PAGE })])
+    expect((await search('Toblen')).find((h) => h.group === 'notes')).toMatchObject({ excerpt: 'Han vet mer', linked: expect.arrayContaining(['Toblen Stonehill']) })
+    // The other campaign of the same player has none of it.
+    for (const word of ['tretton', 'zirkonviolett', 'Toblen']) expect(await search(word, OWNER, OTHER)).toEqual([])
   })
   it('understands å, ä and ö', async () => {
     await save({ comment: 'Färjeterminalen vid ån' })

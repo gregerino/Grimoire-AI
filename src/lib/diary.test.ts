@@ -12,6 +12,22 @@ describe('names in the diary', () => {
     expect(parts.map((p) => p.text).join('')).toBe('Alma waited by the Old Mill. Alma waved.')
   })
 
+  it('finds a description in the middle of a sentence, but never half a word or a general word', () => {
+    const index = buildLinkIndex([npc('n1', 'Mannen i kedjor')], [place('p1', 'The Keep')])
+    const links = (text: string) => linkNames(text, index).filter((p) => p.link).map((p) => p.text)
+    expect(links('Där sitter mannen i kedjor. Mannen ser upp.')).toEqual(['mannen i kedjor'])
+    expect(links('Mannen i kedjorna')).toEqual([])
+    expect(links('They reach the keep.')).toEqual([])
+    expect(links('They reach The Keep.')).toEqual(['The Keep'])
+  })
+
+  it('links a name once over several paragraphs that belong together', () => {
+    const index = buildLinkIndex([npc('n1', 'Hester Vale')], [])
+    const linked = new Set<string>()
+    expect(linkNames('Hester Vale', index, linked)[0].link).toBeTruthy()
+    expect(linkNames('Hester Vale', index, linked)[0].link).toBeUndefined()
+  })
+
   it('does not reveal undiscovered places', () => {
     const index = buildLinkIndex([], [place('p1', 'Hidden Vault', false)])
     expect(linkNames('The Hidden Vault', index)).toEqual([{ text: 'The Hidden Vault' }])

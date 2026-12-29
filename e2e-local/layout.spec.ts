@@ -1,4 +1,5 @@
 import { type Page } from '@playwright/test'
+import { unfold } from './panel'
 import { daysAgo, expect, input, reset, sevenSessions, test, turn, USER, uuid } from './setup'
 
 const LONG = 'The Extraordinarily Long Chronicle of Wolfeschlegelsteinhausenbergerdorff and Company'
@@ -103,16 +104,17 @@ for (const [width, height] of [[390, 844], [885, 900], [1440, 900]] as const) {
 
       for (const [area, tabs] of Object.entries({
         Karaktär: ['Egenskaper', 'Utrustning', 'Följeslagare', 'Läge'],
-        Dagbok: ['Just nu', 'Kapitel', 'Uppdrag', 'Mål', 'Anteckningar'],
+        Dagbok: ['Just nu', 'Kapitel', 'Uppdrag och mål'],
         Världen: ['Platser', 'Personer', 'Grupper'],
         Strid: [],
         Inställningar: ['Spel', 'Ljud', 'DM-minne', 'PDF-filer'],
       })) {
         const nav = page.locator('nav[aria-label="Spelets områden"]').getByRole('button', { name: new RegExp(`^${area}`) })
-        if (width === 390 && (await page.getByRole('dialog').count())) await page.getByRole('dialog').getByRole('button', { name: 'Stäng' }).click()
+        if (width < 960 && (await page.getByRole('dialog').count())) await page.getByRole('dialog').getByRole('button', { name: 'Stäng', exact: true }).click()
         if ((await nav.getAttribute('aria-expanded')) !== 'true') await nav.click()
         for (const tab of tabs.length ? tabs : ['']) {
-          if (tab) await page.getByRole('tab', { name: tab, exact: true }).click()
+          if (tab && (area === 'Dagbok' || area === 'Världen')) await unfold(page, tab)
+          else if (tab) await page.getByRole('tab', { name: tab, exact: true }).click()
           await page.waitForTimeout(150)
           await noSidewaysScroll(page)
           expect.soft(await lowContrast(page), `${area} ${tab}`).toEqual([])

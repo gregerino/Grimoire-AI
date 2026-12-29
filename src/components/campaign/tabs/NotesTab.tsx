@@ -106,9 +106,8 @@ export function NotesTab({ campaignId, compact }: NotesTabProps) {
   return (
     <div className={compact ? 'flex h-full flex-col' : 'space-y-3'}>
       <div className="flex items-center justify-between">
-        <h2 className={compact ? 'text-sm font-semibold text-parchment' : 'text-lg font-semibold text-parchment font-display'}>
-          {tr('Fri sida', 'Free page')}
-        </h2>
+        {/* The panel already says it. */}
+        {compact ? <span /> : <h2 className="font-display text-lg font-semibold text-parchment">{tr('Fri sida', 'Free page')}</h2>}
         <div role="status" className="flex items-center gap-1.5 text-sm text-gray-500">
           {!saving && !saved && !failed && <><Lock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" /><span>{tr('Bara jag', 'Only me')}</span></>}
           {failed && <button onClick={() => void persist(contentRef.current)} className="rounded-sm text-blood-light underline underline-offset-4 focus-ring">{tr('Kunde inte spara, försök igen', 'Could not save, try again')}</button>}

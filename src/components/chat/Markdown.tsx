@@ -1,19 +1,63 @@
-import { memo, useMemo } from 'react'
+import { memo, useMemo, type KeyboardEvent, type MouseEvent } from 'react'
+import { linkNames, type DiaryLink, type LinkIndex } from '@/lib/diary'
 
 interface Props {
   text: string
+  /** Names that lead somewhere. The words themselves are never changed. */
+  names?: LinkIndex
+  onOpenName?: (link: DiaryLink) => void
 }
 
 /** Memoized: a new object would make React replace the text, and with it what the player has marked. */
-export const Markdown = memo(function Markdown({ text }: Props) {
-  const html = useMemo(() => ({ __html: renderMarkdown(text) }), [text])
+export const Markdown = memo(function Markdown({ text, names, onOpenName }: Props) {
+  const linked = useMemo(() => withLinks(renderMarkdown(text), names), [text, names])
+  // Only new when the result is: the same text with one more unrelated name is left alone.
+  const html = useMemo(() => ({ __html: linked }), [linked])
+  const open = (e: MouseEvent | KeyboardEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-name-id]')
+    if (!el || !onOpenName) return
+    e.preventDefault()
+    el.focus({ preventScroll: true })
+    onOpenName({ kind: el.dataset.nameKind as DiaryLink['kind'], id: el.dataset.nameId! })
+  }
   return (
     <div
+      // Words being marked are not a click.
+      onClick={(e) => { if (window.getSelection()?.isCollapsed !== false) open(e) }}
+      onKeyDown={(e) => { if (e.key === 'Enter') open(e) }}
       className="prose-dm whitespace-pre-wrap text-sm leading-relaxed"
       dangerouslySetInnerHTML={html}
     />
   )
-})
+}, (a, b) => a.text === b.text && a.names === b.names)
+
+/** A span and not a button, so that words can still be marked across it. */
+function withLinks(html: string, names?: LinkIndex): string {
+  if (!names?.pattern) return html
+  const root = document.createElement('template')
+  root.innerHTML = html
+  const walker = document.createTreeWalker(root.content, NodeFilter.SHOW_TEXT)
+  const texts: Text[] = []
+  while (walker.nextNode()) texts.push(walker.currentNode as Text)
+  const linked = new Set<string>()
+  for (const node of texts) {
+    if (node.parentElement?.closest('a, code')) continue
+    const parts = linkNames(node.data, names, linked)
+    if (!parts.some((p) => p.link)) continue
+    node.replaceWith(...parts.map((p) => {
+      if (!p.link) return p.text
+      const el = document.createElement('span')
+      el.className = 'story-name focus-ring'
+      el.tabIndex = 0
+      el.setAttribute('role', 'link')
+      el.dataset.nameKind = p.link.kind
+      el.dataset.nameId = p.link.id
+      el.textContent = p.text
+      return el
+    }))
+  }
+  return root.innerHTML
+}
 
 function escapeHtml(str: string): string {
   return str

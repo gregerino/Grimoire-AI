@@ -7,8 +7,6 @@ interface LocationTreeNode extends WorldLocation {
 
 interface WorldState {
   locations: WorldLocation[]
-  currentLocationId: string | null
-  selectedLocationId: string | null
   loading: boolean
 
   search: string
@@ -16,8 +14,6 @@ interface WorldState {
   filterStatus: LocationStatus | 'all'
 
   setLocations: (locations: WorldLocation[]) => void
-  setCurrentLocationId: (id: string | null) => void
-  setSelectedLocationId: (id: string | null) => void
   addLocation: (location: WorldLocation) => void
   updateLocation: (id: string, updates: Partial<WorldLocation>) => void
   removeLocation: (id: string) => void
@@ -32,8 +28,6 @@ interface WorldState {
 
 export const useWorldStore = create<WorldState>((set, get) => ({
   locations: [],
-  currentLocationId: null,
-  selectedLocationId: null,
   loading: false,
 
   search: '',
@@ -41,8 +35,6 @@ export const useWorldStore = create<WorldState>((set, get) => ({
   filterStatus: 'all',
 
   setLocations: (locations) => set({ locations }),
-  setCurrentLocationId: (id) => set({ currentLocationId: id }),
-  setSelectedLocationId: (id) => set({ selectedLocationId: id }),
 
   addLocation: (location) =>
     set((state) => ({ locations: [...state.locations, location] })),

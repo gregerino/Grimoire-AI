@@ -5,7 +5,7 @@ import type { Shown } from '@/lib/passage'
 export type SourceResult = Shown | 'gone' | null
 
 /** Says what was found when a source was opened, and leads back. */
-export function SourceBar({ result, onBack }: { result: SourceResult; onBack: () => void }) {
+export function SourceBar({ result, onBack, onPanel }: { result: SourceResult; onBack: () => void; /** Shows the panel again where it had to make room. */ onPanel?: () => void }) {
   const tr = useTr()
   const text = {
     marked: tr('Källan är markerad.', 'The source is marked.'),
@@ -18,6 +18,7 @@ export function SourceBar({ result, onBack }: { result: SourceResult; onBack: ()
       <button onClick={onBack} className="inline-flex min-h-11 items-center gap-1.5 rounded-sm text-gold underline underline-offset-4 focus-ring">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />{tr('Tillbaka till scenen', 'Back to the scene')}
       </button>
+      {onPanel && <button onClick={onPanel} className="min-h-11 rounded-sm text-gold underline underline-offset-4 focus-ring">{tr('Tillbaka till panelen', 'Back to the panel')}</button>}
       <span role="status" className="text-sm text-stone">{result && text[result]}</span>
     </div>
   )

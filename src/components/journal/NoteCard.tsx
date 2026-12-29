@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { MessageSquareText, Pencil, Pin, PinOff } from 'lucide-react'
 import { useJournal } from '@/hooks/useJournal'
 import { useTr } from '@/lib/i18n'
-import { sourceOf, type JournalEntry } from '@/lib/journal'
+import { placeIdsOf, sourceOf, type JournalEntry } from '@/lib/journal'
 import { CERTAIN, dayLabel, KINDS, summaryOf, VISIBLE } from '@/lib/journal-labels'
 import { chapterNumber } from '@/lib/now'
 import { resolveMerged } from '@/lib/npc-match'
@@ -11,9 +11,10 @@ const action = 'inline-flex min-h-10 items-center gap-1.5 rounded-sm text-sm tex
 export const nameLink = 'rounded-sm text-left text-parchment underline decoration-gold/60 underline-offset-4 hover:text-gold focus-ring'
 
 /** One note, the same wherever it is shown. */
-export function NoteCard({ entry }: { entry: JournalEntry }) {
+export function NoteCard({ entry, onEdit }: { entry: JournalEntry; onEdit?: () => void }) {
   const tr = useTr()
   const { npcs, places, quests, sessions, entries, nav, edit, change } = useJournal()
+  const placeIds = placeIdsOf(entry)
   const kind = KINDS[entry.kind]
   const certain = entry.certainty && CERTAIN[entry.certainty]
   const Icon = certain ? certain.icon : kind.icon
@@ -21,19 +22,17 @@ export function NoteCard({ entry }: { entry: JournalEntry }) {
   const source = sourceOf(entry)
   const person = (id: string) => { const n = npcs.find((x) => x.id === id); return n ? resolveMerged(n, npcs) : null }
   const speaker = entry.speaker_npc_id ? person(entry.speaker_npc_id) : null
-  const place = places.find((p) => p.id === entry.location_id)
   const number = entry.session_id ? chapterNumber(sessions, entry.session_id) : null
   const people = [...new Map(entry.npc_ids.flatMap((id) => { const n = person(id); return n ? [[n.id, n] as const] : [] })).values()]
   const links: { key: string; name: string; open: () => void }[] = [
     ...people.map((n) => ({ key: n.id, name: n.name, open: () => nav.openTarget('npc', n.id) })),
-    ...places.filter((p) => entry.location_ids.includes(p.id)).map((p) => ({ key: p.id, name: p.name, open: () => nav.openTarget('location', p.id) })),
+    ...places.filter((p) => placeIds.includes(p.id)).map((p) => ({ key: p.id, name: p.name, open: () => nav.openTarget('location', p.id) })),
     ...quests.filter((q) => entry.quest_ids.includes(q.id)).map((q) => ({ key: q.id, name: q.title, open: () => nav.openTarget(q.priority === 'personal' ? 'goal' : 'quest', q.id) })),
   ]
   // A contradiction is shown from both notes.
   const against = entries.filter((e) => e.id !== entry.id && (entry.conflict_ids.includes(e.id) || e.conflict_ids.includes(entry.id)))
   const meta: ReactNode[] = [
     <span key="kind" className="inline-flex items-center gap-1 text-gold"><Icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />{certain ? `${tr(...certain.label)}` : tr(...kind.label)}</span>,
-    ...(place ? [place.name] : []),
     ...(entry.world_day != null ? [dayLabel(entry.world_day, null, tr)] : []),
     ...(entry.pinned ? [<span key="pin" className="inline-flex items-center gap-1"><Pin className="h-3.5 w-3.5 fill-current" aria-hidden="true" />{tr('Fäst', 'Pinned')}</span>] : []),
   ]
@@ -67,7 +66,7 @@ export function NoteCard({ entry }: { entry: JournalEntry }) {
             <MessageSquareText className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />{entry.source_kind === 'message' ? tr('Visa samtalet', 'Show the conversation') : tr('Visa kapitlet', 'Show the chapter')}
           </button>
         )}
-        <button onClick={() => edit(entry)} className={action} aria-label={`${tr('Ändra', 'Edit')}: ${summaryOf(entry)}`}><Pencil className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />{tr('Ändra', 'Edit')}</button>
+        <button onClick={onEdit ?? (() => edit(entry))} className={action} aria-label={`${tr('Ändra', 'Edit')}: ${summaryOf(entry)}`}><Pencil className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />{tr('Ändra', 'Edit')}</button>
         <button onClick={() => void change(entry, { pinned: !entry.pinned })} className={action} aria-label={`${entry.pinned ? tr('Lossa', 'Unpin') : tr('Fäst', 'Pin')}: ${summaryOf(entry)}`}>
           {entry.pinned ? <PinOff className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> : <Pin className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />}{entry.pinned ? tr('Lossa', 'Unpin') : tr('Fäst', 'Pin')}
         </button>

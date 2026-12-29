@@ -321,7 +321,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
     campaign, moment, sessions, session, messages, suggestions, loading, loadFailed, streaming, ending, error,
     waitingForLateReply,
     unanswered: !streaming && !waitingForLateReply && last?.role === 'user',
-    open, send, retry, end, setProvider,
+    open, send, retry, end, setProvider, refresh,
     dismissError: () => setError(null),
   }
 }

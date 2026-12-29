@@ -5,6 +5,7 @@ import { Markdown } from '@/components/chat/Markdown'
 import { ChangesList } from '@/components/journal/ChangesList'
 import { MessageMenu } from '@/components/journal/MessageMenu'
 import type { LogEntry } from '@/games/last-standing/view'
+import type { DiaryLink, LinkIndex } from '@/lib/diary'
 import { useTr } from '@/lib/i18n'
 import type { Source } from '@/lib/journal'
 import { parseDiceDisplay } from '@/lib/narrative'
@@ -34,11 +35,14 @@ interface Props {
   waitingForLateReply: boolean
   unanswered: boolean
   onRetry: () => void
+  /** Known people and places, which become links. */
+  names: LinkIndex
+  onOpenName: (link: DiaryLink) => void
 }
 
 const nearEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 80
 
-export function NarrativePanel({ ref, sessionId, startAt, onPosition, messages, streaming, characterName, speechEnabled, onSpeak, waitingForLateReply, unanswered, onRetry }: Props) {
+export function NarrativePanel({ ref, sessionId, startAt, onPosition, messages, streaming, characterName, speechEnabled, onSpeak, waitingForLateReply, unanswered, onRetry, names, onOpenName }: Props) {
   const tr = useTr()
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
@@ -127,7 +131,7 @@ export function NarrativePanel({ ref, sessionId, startAt, onPosition, messages, 
             const isStreaming = streaming && message === last
             return (
               <div key={message.key ?? message.id} data-item={message.id} className="group relative">
-                <div {...(isStreaming ? {} : source(message))}><Markdown text={message.content} /></div>
+                <div {...(isStreaming ? {} : source(message))}><Markdown text={message.content} names={isStreaming ? undefined : names} onOpenName={onOpenName} /></div>
                 {!!message.mechanics?.length && <Mechanics entries={message.mechanics} />}
                 {!!message.changes?.length && <ChangesList changes={message.changes} />}
                 <div className="flex flex-wrap items-start gap-x-5">

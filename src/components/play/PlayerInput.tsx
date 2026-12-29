@@ -71,7 +71,7 @@ export function PlayerInput({
   }
 
   return (
-    <div className="shrink-0 border-t border-navy/70 bg-midnight/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-10">
+    <div className="@container shrink-0 border-t border-navy/70 bg-midnight/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:px-10">
       <div className="max-w-[44rem] space-y-2.5">
         {conflict ? (
           <div className="flex flex-wrap items-center gap-2 text-sm text-parchment" role="alertdialog" aria-label={tr('Du har redan ett utkast', 'You already have a draft')}>
@@ -127,10 +127,10 @@ export function PlayerInput({
             value={input}
             onChange={(e) => onInputChange(e.target.value)}
             onKeyDown={sendOnEnter(onSend)}
-            placeholder={tr('Vad gör du?', 'What do you do?')}
+            placeholder={tr('Skriv vad du gör…', 'Write what you do…')}
             aria-label={tr('Vad gör du?', 'What do you do?')}
             rows={1}
-            className={`min-w-0 flex-1 resize-none rounded-lg border bg-dark-navy px-4 py-2.5 font-body text-lg leading-snug text-parchment placeholder-mist transition-colors focus-ring ${
+            className={`min-w-0 flex-1 resize-none rounded-lg border bg-dark-navy px-4 py-2.5 font-body text-lg leading-snug text-parchment placeholder-mist transition-colors placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap focus-ring ${
               listening ? 'border-blood-light' : 'border-navy hover:border-dusk'
             }`}
           />
@@ -138,9 +138,9 @@ export function PlayerInput({
             onClick={onNote}
             aria-label={tr('Anteckna', 'Take a note')}
             title={tr('Anteckna', 'Take a note')}
-            className="flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-navy bg-dark-navy text-stone transition-colors hover:text-gold focus-ring lg:w-auto lg:px-3"
+            className="flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-navy bg-dark-navy text-stone transition-colors hover:text-gold focus-ring @2xl:w-auto @2xl:px-3"
           >
-            <NotebookPen className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" /><span className="hidden text-sm lg:inline">{tr('Anteckna', 'Take a note')}</span>
+            <NotebookPen className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" /><span className="hidden text-sm @2xl:inline">{tr('Anteckna', 'Take a note')}</span>
           </button>}
           {(manualRoll || rollRequest) && <button
             onClick={() => setRollOpen((v) => !v)}

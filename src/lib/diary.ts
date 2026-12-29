@@ -1,4 +1,4 @@
-import { normalizeName, resolveMerged, type NpcIdentity } from './npc-match'
+import { normalizeName, resolveMerged, shortName, type NpcIdentity } from './npc-match'
 
 export interface DiaryLink {
   kind: 'npc' | 'location'
@@ -13,6 +13,13 @@ export interface LinkIndex {
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** "Mannen i kedjor" is a description, so in the middle of a sentence it begins with a small letter. "The Keep" is a name. */
+function pattern(name: string): string {
+  const [first, ...rest] = name.split(/\s+/)
+  const described = rest.length > 0 && rest.every((w) => w === w.toLowerCase()) && /\p{Ll}/u.test(rest.join(''))
+  const [a, b] = [first.charAt(0), first.charAt(0).toLowerCase()]
+  return described && a !== b ? `[${a}${b}]${escape(name.slice(1))}` : escape(name)
+}
 
 /**
  * Names that may become links. A name shared by several people or places is
@@ -31,14 +38,14 @@ export function buildLinkIndex(npcs: NpcIdentity[], locations: { id: string; nam
   for (const npc of npcs) add(npc.name, { kind: 'npc', id: resolveMerged(npc, npcs).id })
   // Diaries mostly use first names.
   for (const npc of npcs) {
-    const [first, ...rest] = npc.name.trim().split(/\s+/)
-    if (rest.length > 0 && first.length > 3) add(first, { kind: 'npc', id: resolveMerged(npc, npcs).id })
+    const short = shortName(npc.name)
+    if (short) add(short, { kind: 'npc', id: resolveMerged(npc, npcs).id })
   }
   for (const place of locations) if (place.discovered) add(place.name, { kind: 'location', id: place.id })
 
   const entries = [...found].flatMap(([key, value]) => (value ? [{ key, ...value }] : []))
   if (entries.length === 0) return { pattern: null, targets: new Map() }
-  const names = entries.map((e) => escape(e.name)).sort((a, b) => b.length - a.length)
+  const names = entries.map((e) => e.name).sort((a, b) => b.length - a.length).map(pattern)
   return {
     // Case matters, so that "The Keep" is a place and "the keep" is a word.
     pattern: new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.join('|')})(?![\\p{L}\\p{N}])`, 'gu'),
@@ -46,11 +53,10 @@ export function buildLinkIndex(npcs: NpcIdentity[], locations: { id: string; nam
   }
 }
 
-/** Splits one paragraph into text and links. Each name is linked once. */
-export function linkNames(paragraph: string, { pattern, targets }: LinkIndex): DiarySegment[] {
+/** Splits one paragraph into text and links. Each name is linked once, also across paragraphs that share `linked`. */
+export function linkNames(paragraph: string, { pattern, targets }: LinkIndex, linked = new Set<string>()): DiarySegment[] {
   if (!pattern) return [{ text: paragraph }]
   const segments: DiarySegment[] = []
-  const linked = new Set<string>()
   let end = 0
   for (const match of paragraph.matchAll(pattern)) {
     const link = targets.get(normalizeName(match[0]))

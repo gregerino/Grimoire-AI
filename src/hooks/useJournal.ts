@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocal } from '@/hooks/useLocal'
+import { useAuthStore } from '@/stores/authStore'
+import { readLocal, writeLocal } from '@/lib/local'
 import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { ApiError, deleteEntry, getJournal, patchJournalState, putEntry } from '@/lib/api'
-import { EMPTY_STATE, namedIn, speakerOf, type ChangeTarget, type EntryInput, type Followed, type JournalEntry, type JournalState, type Source, type TurnChanges } from '@/lib/journal'
+import { EMPTY_STATE, namedIn, placeIdsOf, speakerOf, type ChangeTarget, type EntryInput, type Followed, type JournalEntry, type JournalState, type Source, type TurnChanges } from '@/lib/journal'
 import type { Passage } from '@/lib/passage'
 import { resolveMerged } from '@/lib/npc-match'
 import type { Campaign, Npc, Quest, Session, WorldLocation } from '@/types/database'
@@ -13,20 +15,39 @@ export interface JournalNav {
   openSource: (source: Source) => void
   /** Opens the goal form with these words. */
   addGoal: (title: string) => void
-  openNotes: () => void
+  /** Shows the quick note with the cursor in it. */
+  openQuickNote: () => void
+  /** Opens one saved note, ready to be changed. */
+  editNote: (entry: JournalEntry) => void
 }
 
-/** A note being written. It is kept in the browser until it is saved. */
+/** A note being written. It is kept in this browser until it is saved. */
 export interface NoteDraft {
   id: string
-  existing: boolean
   input: EntryInput
-  /** Shows the links straight away. */
+  /** The place in the story where it was begun. */
+  at?: string | null
+  /** Asks who it is about straight away. */
   linking?: boolean
 }
+/** Each place a note can be written has a draft of its own, so none writes over another. */
+export type DraftKey = 'quick' | `npc:${string}` | `location:${string}` | `quest:${string}` | `edit:${string}`
+type Drafts = Partial<Record<DraftKey, NoteDraft>>
+export const editKey = (id: string): DraftKey => `edit:${id}`
 export type Toast = { kind: 'saved'; entry: JournalEntry } | { kind: 'removed'; entry: JournalEntry } | { kind: 'failed' }
 
-const written = (d: NoteDraft | null) => !!d?.input.comment?.trim()
+export const written = (d: NoteDraft | null | undefined) => !!d?.input.comment?.trim()
+const union = (a: string[] = [], b: string[] = []) => [...new Set([...a, ...b])]
+
+/** One draft per campaign was kept before. It is moved once, so nothing half-written is lost. */
+function moveOldDraft(userId: string, campaignId: string) {
+  const old = readLocal<(NoteDraft & { existing?: boolean }) | null>(userId, `${campaignId}:note`, null)
+  if (!old?.id || !old.input) return
+  const drafts = readLocal<Drafts>(userId, `${campaignId}:note-drafts`, {})
+  const key: DraftKey = old.existing ? editKey(old.id) : 'quick'
+  if (!drafts[key]) writeLocal(userId, `${campaignId}:note-drafts`, { ...drafts, [key]: { id: old.id, input: old.input } })
+  writeLocal(userId, `${campaignId}:note`, null)
+}
 
 interface Options {
   campaignId: string
@@ -45,8 +66,9 @@ export function useJournalData({ campaignId, campaign, sessions, sessionId, star
   const [changes, setChanges] = useState<TurnChanges[]>([])
   /** missing: migration 020 has not been run, so nothing here can be saved. */
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading')
-  const [draft, setDraft] = useLocal<NoteDraft | null>(`${campaignId}:note`, null)
-  const [editorOpen, setEditorOpen] = useState(false)
+  const userId = useAuthStore((st) => st.user?.id ?? '')
+  useState(() => moveOldDraft(userId, campaignId))
+  const [drafts, setDrafts] = useLocal<Drafts>(`${campaignId}:note-drafts`, {})
   /** Another note the player asked for while one was unsaved. */
   const [waiting, setWaiting] = useState<NoteDraft | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
@@ -151,28 +173,35 @@ export function useJournalData({ campaignId, campaign, sessions, sessionId, star
     }
   }
 
-  const show = (next: NoteDraft) => { setWaiting(null); setDraft(next); setEditorOpen(true) }
-  /** Opens the note field. A note that is not saved yet is never written over. */
+  /** Null removes it. */
+  const putDraft = (key: DraftKey, next: NoteDraft | null) => setDrafts((all) => {
+    const left = { ...all }
+    if (next) left[key] = next
+    else delete left[key]
+    return left
+  })
+  /** What a new note from the scene begins with: the place and time right now. */
+  const quickStart: EntryInput = { ...here, location_ids: here.location_id ? [here.location_id] : [] }
+  const saved = drafts.quick
+  // Links left behind without any words belong to the place the player has moved on from.
+  const quick = saved && (written(saved) || saved.input.quote || (saved.at ?? null) === here.location_id || saved.linking) ? saved : undefined
+
+  /** Opens the quick note, with words from the story if there are any. A note that is not saved yet is never written over. */
   const compose = (input: EntryInput = {}, linking = false) => {
     setToast(null)
-    const plain = !input.quote && !input.comment
-    if (draft && written(draft)) {
-      if (plain && !Object.keys(input).length) return setEditorOpen(true)
-      if (!draft.existing && !draft.input.quote && input.quote) return show({ ...draft, linking, input: { ...input, comment: draft.input.comment } })
-      setWaiting({ id: crypto.randomUUID(), existing: false, input: { ...here, ...input }, linking })
-      return setEditorOpen(true)
+    if (input.quote || input.comment) {
+      const next: NoteDraft = { id: crypto.randomUUID(), input: { ...(input.quote ? {} : quickStart), ...input }, linking }
+      if (!written(quick)) putDraft('quick', next)
+      else if (!quick!.input.quote && input.quote) {
+        const own = quick!.input
+        putDraft('quick', { ...next, id: quick!.id, input: {
+          ...input, comment: own.comment, visibility: own.visibility, pinned: own.pinned,
+          npc_ids: union(own.npc_ids, input.npc_ids), quest_ids: union(own.quest_ids, input.quest_ids),
+          location_id: input.location_id ?? own.location_id, location_ids: union(placeIdsOf(own), input.location_ids),
+        } })
+      } else setWaiting(next)
     }
-    show({ id: crypto.randomUUID(), existing: false, input: { ...(input.quote ? {} : here), ...input }, linking })
-  }
-  const edit = (entry: JournalEntry) => {
-    setToast(null)
-    if (draft && written(draft) && draft.id !== entry.id) { setWaiting({ id: entry.id, existing: true, input: entry }); return setEditorOpen(true) }
-    show(draft?.id === entry.id ? draft : { id: entry.id, existing: true, input: entry })
-  }
-  const closeEditor = (discard: boolean) => {
-    if (discard) setDraft(null)
-    setWaiting(null)
-    setEditorOpen(false)
+    nav.openQuickNote()
   }
 
   /** Saves without asking anything. If it fails the note opens, with nothing lost. */
@@ -185,9 +214,9 @@ export function useJournalData({ campaignId, campaign, sessions, sessionId, star
       setToast({ kind: 'saved', entry: await save(id, input) })
     } catch {
       setToast({ kind: 'failed' })
-      if (written(draft)) setWaiting({ id, existing: false, input })
-      else setDraft({ id, existing: false, input })
-      setEditorOpen(true)
+      if (written(quick)) setWaiting({ id, input })
+      else putDraft('quick', { id, input })
+      nav.openQuickNote()
     } finally {
       saving.current = false
     }
@@ -203,7 +232,8 @@ export function useJournalData({ campaignId, campaign, sessions, sessionId, star
     follow: (followed: Followed | null) => patchState({ followed }),
     followRecipe: (recipe: string | null) => patchState({ recipe }),
     markSeen: (at: string) => patchState({ seen_at: at }),
-    draft, setDraft, editorOpen, waiting, compose, edit, closeEditor, keepDraft: () => setWaiting(null), continueWaiting: () => waiting && show(waiting), quickSave, about,
+    drafts: { ...drafts, quick } as Drafts, putDraft, here, quickStart, compose, edit: nav.editNote, quickSave, about,
+    waiting, keepDraft: () => setWaiting(null), continueWaiting: () => { if (waiting) putDraft('quick', waiting); setWaiting(null) },
   }
 }
 

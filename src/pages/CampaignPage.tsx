@@ -29,7 +29,7 @@ import { gameUi } from '@/games/ui'
 import { JournalContext, useJournalData, type JournalNav } from '@/hooks/useJournal'
 import { useLocal } from '@/hooks/useLocal'
 import { useGame } from '@/hooks/useGame'
-import type { ChangeTarget } from '@/lib/journal'
+import type { ChangeTarget, JournalEntry } from '@/lib/journal'
 import { characterLine, useTr } from '@/lib/i18n'
 import { rememberedTheme, themeOf, usePageTheme } from '@/lib/theme'
 import type { Campaign, Session } from '@/types/database'
@@ -113,12 +113,14 @@ export function CampaignPage() {
     quest: 'quests', goal: 'goals', npc: 'npcs', location: 'overview', faction: 'npcs', event: 'overview', character: 'character', health: 'character',
     item: play ? 'character' : 'inventory', money: play ? 'character' : 'inventory', gear: play ? 'character' : 'inventory', supplies: play ? 'character' : 'inventory',
   }
+  const [note, setNote] = useState<JournalEntry | 'new' | null>(null)
   const nav: JournalNav = {
     // Places live in the play view.
     openTarget: (type, row) => (type === 'location' ? navigate(`/campaign/${id}/play`, { state: { location: row } }) : openTab(targets[type], row ?? type)),
     openSource: (source) => navigate(`/campaign/${id}/play`, { state: { source } }),
     addGoal: (title) => { openTab('goals'); setGoalDraft(title) },
-    openNotes: () => openTab('notes'),
+    openQuickNote: () => setNote('new'),
+    editNote: setNote,
   }
   const journal = useJournalData({ campaignId: id ?? '', campaign, sessions, sessionId: null, started: sessions.length > 0, nav })
 
@@ -242,7 +244,7 @@ export function CampaignPage() {
       />
 
       <HowToGuide game={game} open={showHowTo} onClose={() => setShowHowTo(false)} />
-      <NoteEditor />
+      <NoteEditor note={note} onClose={() => setNote(null)} />
       <JournalToast />
     </div>
     </JournalContext>

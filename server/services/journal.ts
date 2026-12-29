@@ -91,6 +91,24 @@ async function checkLinks(input: EntryInput, campaignId: string, userId: string)
   }))
 }
 
+/**
+ * A note outlives what it is linked to. Links it already had to something that
+ * has been deleted since are dropped, so the note can still be changed.
+ * A new link still has to lead somewhere.
+ */
+async function dropDeadLinks(input: EntryInput, existing: JournalEntry, campaignId: string) {
+  await Promise.all(Object.entries(LINKS).map(async ([name, table]) => {
+    const key = name as keyof typeof LINKS
+    const had = new Set(existing[key])
+    const old = (input[key] ?? []).filter((id) => had.has(id))
+    if (old.length === 0) return
+    const { data, error } = await supabaseAdmin.from(table).select('id').eq('campaign_id', campaignId).in('id', old)
+    check(error)
+    const alive = new Set(((data ?? []) as { id: string }[]).map((x) => x.id))
+    input[key] = input[key]!.filter((id) => !had.has(id) || alive.has(id))
+  }))
+}
+
 /** Creates the note, or changes it if it exists. The browser chooses the id, so a retry never makes a second one. */
 export async function saveEntry(id: string, raw: Record<string, unknown>, campaignId: string, userId: string): Promise<JournalEntry | null> {
   if (!UUID.test(id)) throw new BadEntry('Invalid id')
@@ -99,6 +117,7 @@ export async function saveEntry(id: string, raw: Record<string, unknown>, campai
   check(readError)
   // Someone else's note, or one in another campaign, does not exist here.
   if (existing && (existing.campaign_id !== campaignId || existing.user_id !== userId)) return null
+  if (existing) await dropDeadLinks(input, existing as JournalEntry, campaignId)
   await checkLinks(input, campaignId, userId)
 
   // The words from the story and where they came from are never rewritten.
