@@ -1,11 +1,12 @@
 import { Router, type Request, type Response } from 'express'
 import { findGame } from '../../src/games/registry'
-import { RuleError } from '../../src/games/last-standing/state'
+import { RuleError } from '../../src/games/rule-error'
 import type { Campaign } from '../../src/types/database'
 import { gameModule } from '../games'
 import type { ServerEngine } from '../games/types'
 import { callerId, ownedCampaign } from '../lib/auth'
 import { supabaseAdmin } from '../lib/supabase-admin'
+import { settleParty } from '../services/party'
 import { loadGame, MissingTable, saveGame, StaleState, type GameRow } from '../services/game-state'
 
 export const gameRoutes = Router()
@@ -94,7 +95,8 @@ async function change(req: Request, res: Response, actionId: unknown, run: Chang
       const saved = await saveGame(row, run(engine, campaign, row))
       const name = engine.characterName(saved).slice(0, 200)
       if (name && name !== campaign.character_name) await supabaseAdmin.from('campaigns').update({ character_name: name }).eq('id', campaign.id)
-      return answer(saved)
+      // Enemies that turned on a companion are answered at once.
+      return answer((await settleParty(campaign))?.game ?? saved)
     } catch (err) {
       if (err instanceof StaleState) return answer(await loadGame(campaign) ?? row, 409, { error: 'Changed in another window', code: 'stale' })
       if (err instanceof RuleError) return void res.status(422).json({ error: err.message, code: 'rule', text: err.text, page: err.page })

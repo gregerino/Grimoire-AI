@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { BookOpen, Globe, Loader2, Search, X } from 'lucide-react'
+import { BookOpen, Globe, Loader2, Search, Users, X } from 'lucide-react'
 import { GoalsTab } from '@/components/campaign/tabs/GoalsTab'
 import { NotesTab } from '@/components/campaign/tabs/NotesTab'
 import { QuestTab } from '@/components/campaign/tabs/QuestTab'
@@ -11,11 +11,12 @@ import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { useTr } from '@/lib/i18n'
 import { FREE_PAGE, type SearchHit } from '@/lib/journal'
 import { resolveMerged } from '@/lib/npc-match'
-import { back, openTab, previousOf, push, setQuery, SIDE_BY_SIDE, topOf, type Frame, type Side, type SideTab, type SideView } from '@/lib/side-panel'
+import { back, openTab, previousOf, push, setQuery, SIDE_BY_SIDE, SIDE_TABS as TABS, topOf, type Frame, type Side, type SideTab, type SideView } from '@/lib/side-panel'
 import type { NpcInteractionLog, WorldLocation } from '@/types/database'
 import { JournalHome, type Part } from './JournalHome'
 import { NoteRow } from './NoteRow'
 import { BackLink } from './parts'
+import { GroupHome, History, Instruct } from './party'
 import { PersonCard } from './PersonCard'
 import { PlaceCard } from './PlaceCard'
 import { SearchResults } from './SearchResults'
@@ -38,11 +39,10 @@ interface Props {
   onTravelled: () => void
 }
 
-const TABS: SideTab[] = ['journal', 'world']
-const ICONS = { journal: BookOpen, world: Globe }
+const ICONS = { journal: BookOpen, world: Globe, party: Users }
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-/** Journal and world in one panel. Steps on the way stay in the page, so going back changes nothing. */
+/** Journal, world and group in one panel. Steps on the way stay in the page, so going back changes nothing. */
 export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, quickFocus, searchFocus, currentChapterId, newSince, onOpenChapter, onTravelled }: Props) {
   const tr = useTr()
   const { campaignId, npcs, entries, nav, refresh } = useJournal()
@@ -133,7 +133,7 @@ export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, 
   const onTabKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
     e.preventDefault()
-    const next = side.tab === 'journal' ? 'world' : 'journal'
+    const next = TABS[(TABS.indexOf(side.tab) + (e.key === 'ArrowRight' ? 1 : -1) + TABS.length) % TABS.length]
     onSide((s) => openTab(s, next))
     document.getElementById(`${id}-tab-${next}`)?.focus()
   }
@@ -143,9 +143,11 @@ export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, 
     if (frame.query.trim()) return `${tr('Sökningen', 'The search')} ”${frame.query.trim()}”`
     const v = frame.view
     switch (v.kind) {
-      case 'home': return frame.tab === 'journal' ? tr(...labels.journal) : from.kind === 'person' ? tr('Alla personer', 'All people') : from.kind === 'place' ? tr('Alla platser', 'All places') : tr(...labels.world)
+      case 'home': return frame.tab !== 'world' ? tr(...labels[frame.tab]) : from.kind === 'person' ? tr('Alla personer', 'All people') : from.kind === 'place' ? tr('Alla platser', 'All places') : tr(...labels.world)
       case 'person': { const n = npcs.find((x) => x.id === v.id); return n ? resolveMerged(n, npcs).name : tr('Alla personer', 'All people') }
       case 'place': return allPlaces.find((p) => p.id === v.id)?.name ?? tr('Alla platser', 'All places')
+      case 'instruct': return tr('Ge instruktion', 'Give instruction')
+      case 'history': return tr('Historiken', 'The history')
       case 'note': return tr('Anteckningen', 'The note')
       case 'page': return tr('Fri sida', 'Free page')
       default: return tr('Uppdrag och mål', 'Quests and goals')
@@ -156,7 +158,8 @@ export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, 
   const content = (frame: Frame) => {
     const v = frame.view
     switch (v.kind) {
-      case 'home': return frame.tab === 'journal'
+      case 'home': if (frame.tab === 'party') return <GroupHome />
+        return frame.tab === 'journal'
         ? <JournalHome section={v.section} quickFocus={frame.key === top.key ? quickFocus : 0} part={part} chaptersLabel={chaptersLabel} currentChapterId={currentChapterId} onOpenChapter={onOpenChapter} onOpenPage={() => open({ kind: 'page' })} />
         : <WorldHome section={v.section} part={part} allPlaces={allPlaces} logs={logs} recent={recent} newSince={newSince} onPlacesChanged={placesChanged} />
       case 'person': {
@@ -167,6 +170,8 @@ export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, 
         const place = allPlaces.find((p) => p.id === v.id)
         return place ? <PlaceCard key={place.id} place={place} logs={logs} onChanged={placesChanged} onTravelled={onTravelled} /> : gone(tr('Platsen finns inte kvar. Dina anteckningar ligger i journalen.', 'This place no longer exists. Your notes are in the journal.'))
       }
+      case 'instruct': return <Instruct id={v.id} />
+      case 'history': return <History key={v.id} id={v.id} />
       case 'note': {
         const entry = entries.find((e) => e.id === v.id)
         return entry ? <NoteRow key={`${entry.id}:${v.edit}`} entry={entry} open editing={v.edit} /> : gone(tr('Anteckningen är borttagen.', 'The note has been deleted.'))
@@ -183,8 +188,8 @@ export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, 
     }
   }
 
-  // A step can be on the way in both tabs. It is shown once, as the open tab has it.
-  const frames = [...new Map([...side.stacks[side.tab === 'journal' ? 'world' : 'journal'], ...side.stacks[side.tab]].map((f) => [f.key, f])).values()].sort((a, b) => a.key - b.key)
+  // A step can be on the way in several tabs. It is shown once, as the open tab has it.
+  const frames = [...new Map([...TABS.filter((t) => t !== side.tab).flatMap((t) => side.stacks[t]), ...side.stacks[side.tab]].map((f) => [f.key, f])).values()].sort((a, b) => a.key - b.key)
   const before = previousOf(side)
 
   return (
@@ -196,9 +201,9 @@ export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, 
       aria-label={tr(...labels[side.tab])}
       onKeyDown={onKey}
       onFocusCapture={(e) => { if (e.target !== box.current) focused.current.set(top.key, e.target as HTMLElement) }}
-      className="side-panel fixed inset-x-0 top-0 z-40 flex h-[var(--app-height,100dvh)] min-w-0 flex-col bg-dark-navy outline-none min-[60rem]:static min-[60rem]:z-10 min-[60rem]:h-auto min-[60rem]:w-[43%] min-[60rem]:min-w-[25rem] min-[60rem]:max-w-[40rem] min-[60rem]:shrink-0"
+      className="side-panel absolute inset-0 z-40 flex min-w-0 flex-col bg-dark-navy outline-none min-[60rem]:static min-[60rem]:z-10 min-[60rem]:h-auto min-[60rem]:w-[43%] min-[60rem]:min-w-[25rem] min-[60rem]:max-w-[40rem] min-[60rem]:shrink-0"
     >
-      <div className="shrink-0 px-5 pt-3 md:px-7">
+      <div className="shrink-0 px-5 pt-3 md:px-[1.875rem]">
         <div className="@container flex items-stretch border-b border-navy">
           <div role="tablist" aria-label={tr('Panelens flikar', 'Panel tabs')} className="flex min-w-0 flex-1">
             {TABS.map((tab) => {
@@ -208,9 +213,9 @@ export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, 
                 <button
                   key={tab} id={`${id}-tab-${tab}`} role="tab" aria-selected={on} aria-controls={`${id}-panel`} tabIndex={on ? 0 : -1}
                   onKeyDown={onTabKey} onClick={() => onSide((s) => openTab(s, tab))}
-                  className={`side-tab -mb-px flex min-h-14 min-w-0 items-center gap-2 border-b-4 px-2 focus-ring @min-[26rem]:gap-3 @min-[26rem]:px-5 ${on ? 'border-gold text-parchment' : 'border-transparent text-parchment-dark hover:text-parchment'}`}
+                  className={`side-tab -mb-px flex min-h-14 min-w-0 items-center gap-1.5 border-b-4 px-1.5 focus-ring @min-[26rem]:gap-2 @min-[26rem]:px-2.5 @min-[34rem]:px-4 ${on ? 'border-gold text-parchment' : 'border-transparent text-parchment-dark hover:text-parchment'}`}
                 >
-                  <Icon className={`h-6 w-6 shrink-0 @min-[26rem]:h-7 @min-[26rem]:w-7 ${on ? 'text-gold' : ''}`} strokeWidth={1.5} aria-hidden="true" /><span className="truncate">{tr(...labels[tab])}</span>
+                  <Icon className={`h-[1.125rem] w-[1.125rem] shrink-0 @min-[26rem]:h-6 @min-[26rem]:w-6 ${on ? 'text-gold' : ''}`} strokeWidth={1.5} aria-hidden="true" /><span className="truncate">{tr(...labels[tab])}</span>
                 </button>
               )
             })}
@@ -244,7 +249,7 @@ export function SidePanel({ side, onSide, onClose, labels, chaptersLabel, part, 
               key={frame.key} hidden={!on} tabIndex={-1}
               ref={(el) => { if (el) scrollers.current.set(frame.key, el); else scrollers.current.delete(frame.key) }}
               onScroll={(e) => { if (on) scrolled.current.set(spot, e.currentTarget.scrollTop) }}
-              className="h-full overflow-y-auto overscroll-contain px-5 pb-10 pt-1 outline-none md:px-7"
+              className="h-full overflow-y-auto overscroll-contain px-5 pb-10 pt-1 outline-none md:px-[1.875rem]"
             >
               {on && searching && <SearchResults id={id} search={search} active={at} onActive={setActive} onOpen={openHit} />}
               <div hidden={on && searching}>

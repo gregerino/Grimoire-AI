@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { enemyId } from '@/lib/enemy-id'
 import type { Combatant, Condition, DeathSaves, DeathSaveOutcome } from '@/types/combat'
 
 const storageKey = (campaignId: string) => `grimoire-combat:${campaignId}`
@@ -39,6 +40,8 @@ interface CombatState {
       conditions?: Condition[]
     },
   ) => void
+  /** Companions, as the server has them. The fight itself goes on where it was. */
+  setAllies: (allies: Combatant[]) => void
   endCombat: () => void
   nextTurn: () => void
   applyDamage: (targetId: string, amount: number) => void
@@ -49,10 +52,7 @@ interface CombatState {
   getCurrent: () => Combatant | null
 }
 
-function buildEnemyId(name: string, index: number, allNames: string[]): string {
-  const count = allNames.filter((n) => n === name).length
-  return count > 1 ? `enemy-${name}-${index}` : `enemy-${name}-0`
-}
+const byInitiative = (a: Combatant, b: Combatant) => b.initiative - a.initiative || Number(b.isPlayer) - Number(a.isPlayer) || Number(!!b.ally) - Number(!!a.ally)
 
 export const useCombatStore = create<CombatState>((set, get) => ({
   ...NO_COMBAT,
@@ -80,7 +80,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
         conditions: player.conditions ?? [],
       },
       ...enemies.map((e, i) => ({
-        id: buildEnemyId(e.name, i, allEnemyNames),
+        id: enemyId(e.name, i, allEnemyNames),
         name: e.name,
         initiative: e.initiative,
         hp: { ...e.hp },
@@ -90,10 +90,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
       })),
     ]
 
-    combatants.sort((a, b) => {
-      if (b.initiative !== a.initiative) return b.initiative - a.initiative
-      return a.isPlayer ? -1 : 1
-    })
+    combatants.sort(byInitiative)
 
     set({
       inCombat: true,
@@ -103,6 +100,13 @@ export const useCombatStore = create<CombatState>((set, get) => ({
       deathSaves: { successes: 0, failures: 0 },
     })
   },
+
+  setAllies: (allies) => set((state) => {
+    if (!state.inCombat) return state
+    const current = state.initiativeOrder[state.currentTurnIndex]?.id
+    const order = [...state.initiativeOrder.filter((c) => !c.ally), ...allies.map((a) => ({ ...a, ally: true, isPlayer: false }))].sort(byInitiative)
+    return { initiativeOrder: order, currentTurnIndex: Math.max(0, order.findIndex((c) => c.id === current)) }
+  }),
 
   endCombat: () => {
     set({

@@ -6,6 +6,13 @@ import { PostgrestEmulator, SERVICE_KEY, type Tables } from '../server/test/post
 const PORT = Number(process.env.MOCK_PORT)
 let db = new PostgrestEmulator()
 let replies: string[] = []
+/** Answers for the steps around the story, by what they are for. */
+let steps: { plan: string[]; profile: string[]; appearance: string[] } = { plan: [], profile: [], appearance: [] }
+/** Every picture asked for. None is ever really made. */
+let pictures: string[] = []
+let pictureDelay = 0
+let pictureFails = false
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#3A414A"/><circle cx="50" cy="40" r="16" fill="#9D978C"/><path d="M20 92c4-24 16-32 30-32s26 8 30 32z" fill="#9D978C"/></svg>'
 /** Milliseconds before the next answers start. */
 let delay = 0
 /** Every request to a paid model. */
@@ -33,10 +40,10 @@ http.createServer(async (req, res) => {
 
   if (url.pathname === '/health') return json(200, {})
   if (url.pathname === '/control/reset') {
-    const { tables, migrated = true, journal = true, images = true } = JSON.parse(body) as { tables: Tables; migrated?: boolean; journal?: boolean; images?: boolean }
+    const { tables, migrated = true, journal = true, images = true, party = true } = JSON.parse(body) as { tables: Tables; migrated?: boolean; journal?: boolean; images?: boolean; party?: boolean }
     db = new PostgrestEmulator()
     db.migrated = migrated
-    db = Object.assign(new PostgrestEmulator(tables), { migrated, journalMigrated: journal, imagesMigrated: images })
+    db = Object.assign(new PostgrestEmulator(tables), { migrated, journalMigrated: journal, imagesMigrated: images, partyMigrated: party })
     if (!migrated) {
       for (const row of db.tables.sessions ?? []) { delete row.recap; delete row.open_question }
       for (const row of db.tables.messages ?? []) delete row.suggested_actions
@@ -45,9 +52,15 @@ http.createServer(async (req, res) => {
     replies = []
     delay = 0
     modelCalls = []
+    steps = { plan: [], profile: [], appearance: [] }
+    pictures = []
+    pictureDelay = 0
+    pictureFails = false
     return json(200, {})
   }
   if (url.pathname === '/control/reply') { replies.push(JSON.parse(body).text); return json(200, {}) }
+  if (url.pathname === '/control/step') { const { kind, text } = JSON.parse(body) as { kind: keyof typeof steps; text: string }; steps[kind].push(text); return json(200, {}) }
+  if (url.pathname === '/control/pictures') { const p = JSON.parse(body); pictureDelay = p.ms ?? 0; pictureFails = !!p.fail; return json(200, {}) }
   if (url.pathname === '/control/delay') { delay = JSON.parse(body).ms; return json(200, {}) }
   if (url.pathname === '/control/break') { db.broken = JSON.parse(body).tables; return json(200, {}) }
   if (url.pathname === '/control/remove') {
@@ -55,14 +68,23 @@ http.createServer(async (req, res) => {
     db.tables[table] = db.tables[table].filter((r) => r.id !== id)
     return json(200, {})
   }
-  if (url.pathname === '/control/state') return json(200, { tables: db.tables, writes: db.writes, modelCalls })
+  if (url.pathname === '/control/state') return json(200, { tables: db.tables, writes: db.writes, modelCalls, pictures })
 
   if (url.pathname.startsWith('/v1/')) {
     const request = JSON.parse(body || '{}')
     if (url.pathname === '/v1/embeddings') return json(200, { data: [{ embedding: Array(1536).fill(0), index: 0 }], model: 'test', usage: {} })
+    if (url.pathname === '/v1/images/generations') {
+      pictures.push(request.prompt)
+      if (pictureDelay) await new Promise((done) => setTimeout(done, pictureDelay))
+      return pictureFails ? json(400, { error: { message: 'simulated failure' } }) : json(200, { data: [{ b64_json: 'aGVq' }] })
+    }
     const plain = (value: unknown): string => typeof value === 'string' ? value : Array.isArray(value) ? value.map((v) => plain(v?.text ?? v?.content ?? '')).join('\n') : ''
     modelCalls.push({ url: url.pathname, system: [plain(request.system), plain(request.messages)].join('\n') })
-    const text = replies.shift() ?? 'The road is quiet.'
+    const asked = modelCalls.at(-1)!.system
+    const text = asked.includes('You decide what the companions') ? steps.plan.shift() ?? '{"acts":[]}'
+      : asked.includes('needs their own numbers') ? steps.profile.shift() ?? '{}'
+        : asked.startsWith('\nFrom the text below, copy only') ? steps.appearance.shift() ?? 'NONE'
+          : replies.shift() ?? 'The road is quiet.'
     if (delay) await new Promise((done) => setTimeout(done, delay))
     if (url.pathname === '/v1/chat/completions') {
       const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15, prompt_tokens_details: { cached_tokens: 4 }, completion_tokens_details: { reasoning_tokens: 2 } }
@@ -101,5 +123,6 @@ http.createServer(async (req, res) => {
     res.writeHead(reply.status, { ...cors, 'Content-Type': 'application/json' })
     return void res.end(await reply.text())
   }
+  if (url.pathname.startsWith('/storage/v1/object/public/')) { res.writeHead(200, { ...cors, 'Content-Type': 'image/svg+xml' }); return void res.end(PICTURE) }
   return json(200, {})
 }).listen(PORT)

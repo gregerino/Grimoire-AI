@@ -1,5 +1,5 @@
 import type { PlayUi } from '@/games/ui'
-import { BookOpen, Globe, Settings, Swords, User, type LucideIcon } from 'lucide-react'
+import { BookOpen, Globe, Settings, Swords, User, Users, type LucideIcon } from 'lucide-react'
 
 type Label = [sv: string, en: string]
 
@@ -34,6 +34,11 @@ const AREAS = {
       factions: ['Grupper', 'Factions'],
     },
   },
+  party: {
+    icon: Users,
+    label: ['Gruppen', 'Party'],
+    tabs: { group: ['Gruppen', 'Party'] },
+  },
   combat: {
     icon: Swords,
     label: ['Strid', 'Combat'],
@@ -58,13 +63,14 @@ export interface OpenPanel { area: AreaId; tab: string; focus?: string | null }
 export const AREA_IDS = Object.keys(AREAS) as AreaId[]
 export type Areas = Record<AreaId, { icon: LucideIcon; label: Label; tabs: Record<string, Label> }>
 
-/** The five areas, with the tabs of the game being played. */
+/** The areas, with the tabs of the game being played. */
 export function areasOf(play: PlayUi | undefined): Areas {
   if (!play) return AREAS
   return {
     character: { icon: AREAS.character.icon, ...play.character },
     diary: { icon: AREAS.diary.icon, label: play.diary.label, tabs: play.diary.tabs },
     world: { ...AREAS.world, tabs: { locations: AREAS.world.tabs.locations, npcs: AREAS.world.tabs.npcs } },
+    party: AREAS.party,
     combat: { icon: AREAS.combat.icon, ...play.combat },
     settings: { ...AREAS.settings, tabs: { ...AREAS.settings.tabs, memory: ['Spelledarens minne', "Game master's memory"] } },
   }

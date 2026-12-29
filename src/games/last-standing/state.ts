@@ -1,9 +1,12 @@
 // The saved survivor, how one is created, and everything derived from it.
+import { RuleError } from '../rule-error'
 import type { Bilingual } from '../types'
 import {
   AMMO, BIO, CLASSES, DIE_PERKS, GUN, MATERIALS, MAX_THROWABLES, MELEE_BY_ID, MOD_PERKS, MORALITY, SKILLS, STARTING_HEALTH, THROWABLES, WOUNDS,
   type AmmoId, type EnemyAttack, type GearId, type GunStats, type LootTheme, type MaterialId, type SkillId, type ThrowableId, type Difficulty,
 } from './data'
+
+export { RuleError }
 
 export type Slot = 'long' | 'short' | 'longHolster' | 'shortHolster' | 'melee' | 'pack'
 export interface OwnedGun { uid: string; id: string; slot: Slot; loaded: number; upgrades: Record<string, number>; silencer: number }
@@ -24,6 +27,8 @@ export interface CombatEnemy {
   /** Damage taken, for enemies that split. */
   taken: number
   holding?: boolean; injuredYou?: boolean
+  /** The companion this enemy goes for. Without it, the player. */
+  prey?: string
 }
 export interface Incoming { enemies: string[]; attack: EnemyAttack; opportunity?: boolean }
 export interface Encounter {
@@ -42,6 +47,10 @@ export interface Encounter {
   traps: ThrowableId[]
   distracted: boolean
   brick: number
+  /** Attacks on companions, waiting for src/games/last-standing/fellow.ts. */
+  others?: { prey: string; enemies: string[]; attack: EnemyAttack }[]
+  /** A companion on their feet, who draws the enemies away when the player falls. */
+  guard?: string | null
 }
 export interface Zone { name: string; loot: Difficulty; theme: LootTheme; attempts: number | null; dark: boolean; spores: boolean; safe: boolean; sneakGranted: boolean }
 
@@ -86,17 +95,6 @@ export interface Survivor {
 export interface Offer { from: string; gives: Stuff; costs: Stuff }
 export type Stuff = Partial<Record<'parts' | 'pills' | 'kits' | 'medicine', number>> & {
   ammo?: Partial<Record<AmmoId, number>>; materials?: Partial<Record<MaterialId, number>>; items?: string[]; gun?: string; melee?: string; gear?: GearId
-}
-
-/** A rule said no. Shown to the player, with the page to read. */
-export class RuleError extends Error {
-  text: Bilingual
-  page: number | null
-  constructor(sv: string, en: string, page: number | null = null) {
-    super(en)
-    this.text = [sv, en]
-    this.page = page
-  }
 }
 
 export interface CreationInput {

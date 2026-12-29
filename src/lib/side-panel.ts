@@ -1,10 +1,17 @@
 // Where the player is in the side panel, and the way back. Pure functions, so
 // the rules can be tested without a page.
 
-export type SideTab = 'journal' | 'world'
+export const SIDE_TABS = ['journal', 'world', 'party'] as const
+export type SideTab = (typeof SIDE_TABS)[number]
 export type SideView =
   | { kind: 'home'; section?: string }
-  | { kind: 'person' | 'place'; id: string }
+  /** `party`: opened from the group, where the way back leads. It is the same card. */
+  | { kind: 'person'; id: string; party?: boolean }
+  | { kind: 'place'; id: string }
+  /** Something to say to a companion. */
+  | { kind: 'instruct'; id: string }
+  /** What the group, or one person in it, has been through. */
+  | { kind: 'history'; id: string | null }
   | { kind: 'note'; id: string; edit?: boolean }
   | { kind: 'quest' | 'goal'; id: string | null; draft?: string }
   /** The free page: one long text. */
@@ -23,7 +30,9 @@ export interface Side {
 const MAX_STEPS = 30
 const home = (tab: SideTab, key: number, section?: string): Frame => ({ key, tab, view: { kind: 'home', ...(section && { section }) }, query: '' })
 
-export const closedSide: Side = { open: false, tab: 'journal', stacks: { journal: [home('journal', 0)], world: [home('world', 1)] }, next: 2 }
+const starts = (from: number) => Object.fromEntries(SIDE_TABS.map((tab, i) => [tab, [home(tab, from + i)]])) as Side['stacks']
+
+export const closedSide: Side = { open: false, tab: 'journal', stacks: starts(0), next: SIDE_TABS.length }
 
 export const topOf = (side: Side): Frame => side.stacks[side.tab].at(-1)!
 export const previousOf = (side: Side): Frame | null => side.stacks[side.tab].at(-2) ?? null
@@ -36,13 +45,16 @@ export const openTab = (side: Side, tab: SideTab): Side => ({ ...side, open: tru
 export const openHome = (side: Side, tab: SideTab, section?: string): Side =>
   ({ ...side, open: true, tab, next: side.next + 1, stacks: { ...side.stacks, [tab]: [home(tab, side.next, section)] } })
 
-const tabOf = (view: SideView): SideTab => (view.kind === 'person' || view.kind === 'place' ? 'world' : 'journal')
+const tabOf = (view: SideView): SideTab => {
+  if (view.kind === 'instruct' || view.kind === 'history' || (view.kind === 'person' && view.party)) return 'party'
+  return view.kind === 'person' || view.kind === 'place' ? 'world' : 'journal'
+}
 
 /** One step deeper. From a closed panel the way back is the list the thing belongs to. */
 export function push(side: Side, view: SideView): Side {
   const tab = tabOf(view)
   const before = side.open ? side.stacks[side.tab]
-    : [home(tab, side.next, view.kind === 'person' ? 'people' : view.kind === 'place' ? 'places' : undefined)]
+    : [home(tab, side.next, tab === 'party' ? undefined : view.kind === 'person' ? 'people' : view.kind === 'place' ? 'places' : undefined)]
   const top = before.at(-1)!
   if (side.open && !top.query && same(top.view, view)) {
     // The same card again: nothing to go back through, but a new wish such as editing counts.
@@ -66,7 +78,7 @@ export const setQuery = (side: Side, query: string): Side => {
 }
 
 /** Closed, each tab begins from its start the next time. */
-export const close = (side: Side): Side => ({ ...closedSide, tab: side.tab, next: side.next + 2, stacks: { journal: [home('journal', side.next)], world: [home('world', side.next + 1)] } })
+export const close = (side: Side): Side => ({ ...closedSide, tab: side.tab, next: side.next + SIDE_TABS.length, stacks: starts(side.next) })
 
 /** From this width the panel stands beside the story. Below it the story would be too narrow. */
 export const SIDE_BY_SIDE = '(min-width: 60rem)'

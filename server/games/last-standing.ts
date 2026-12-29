@@ -10,6 +10,7 @@ import type { Campaign } from '../../src/types/database'
 import { lastStandingCampaign, lastStandingInstructions } from '../prompts/gm-last-standing'
 import type { StoryLanguage } from '../prompts/shared'
 import type { GameRow } from '../services/game-state'
+import { object, oneOf, whole, words } from '../lib/read'
 import type { ReplyResult, ServerEngine, ServerGame } from './types'
 
 const KEEP_LOG = 30
@@ -21,12 +22,6 @@ const rulesOf = (campaign: Campaign) => campaign.game_settings?.rules ?? []
 const pick = (language: StoryLanguage, text: Bilingual) => text[language === 'sv' ? 0 : 1]
 
 // ── Reading what the model wrote ───────────────────────────
-type Raw = Record<string, unknown>
-const object = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Raw : null)
-const whole = (v: unknown, min: number, max: number, or: number) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(min, Math.min(max, Math.round(Number(v)))) : or)
-const oneOf = <T extends string>(v: unknown, list: readonly T[], or: T): T => (list.includes(v as T) ? v as T : or)
-const words = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
-
 function stuff(v: unknown): Stuff {
   const raw = object(v) ?? {}
   const amounts = <K extends string>(source: unknown, keys: readonly K[], max: number) => {
@@ -206,7 +201,7 @@ const engine: ServerEngine = {
         skill: check.skill as (typeof SKILLS)[number], difficulty: oneOf(check.difficulty, DIFFICULTIES, 'normal'), reason: words(check.reason, 200),
         edge: whole(check.edge, -1, 1, 0), stealth: check.stealth === true, fleeing: check.fleeing === true,
       }, rules)))
-      else if (boost && !s.encounter) attempt(() => take(['Nå högre', 'Reach higher'], gmBoost(s, { difficulty: oneOf(boost.difficulty, DIFFICULTIES, 'normal'), lift: boost.lift === true, ally: boost.ally === true }, rules)))
+      else if (boost && !s.encounter) attempt(() => take(['Nå högre', 'Reach higher'], gmBoost(s, { difficulty: oneOf(boost.difficulty, DIFFICULTIES, 'normal'), lift: boost.lift === true, ally: boost.ally === true, ...(typeof boost.partner === 'number' && { partner: boost.partner }) }, rules)))
       else if (offer && words(offer.from, 60)) {
         const deal: Offer = { from: words(offer.from, 60), gives: stuff(offer.gives), costs: stuff(offer.costs) }
         if (Object.keys(deal.gives).length > 0) s = gmOffer(s, deal)

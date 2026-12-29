@@ -76,14 +76,14 @@ export const parseDice = (notation: string): number[] =>
     if (!sides) throw new Error(`Bad dice "${notation}"`)
     return Array<number>(Number(count)).fill(Number(sides))
   })
-const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
-const rollSum = (rng: Rng, notation: string) => sum(parseDice(notation).map(rng))
+export const sum = (list: number[]) => list.reduce((a, b) => a + b, 0)
+export const rollSum = (rng: Rng, notation: string) => sum(parseDice(notation).map(rng))
 export const diceLabel = (dice: number[]): string =>
   [...new Set(dice)].map((d) => `${dice.filter((x) => x === d).length}D${d}`).join(' + ')
-const signed = (n: number) => (n < 0 ? ` − ${-n}` : ` + ${n}`)
+export const signed = (n: number) => (n < 0 ? ` − ${-n}` : ` + ${n}`)
 
 // ── The engine ─────────────────────────────────────────────
-class Turn {
+export class Turn {
   s: Survivor
   rng: Rng
   rules: string[]
@@ -331,6 +331,9 @@ class Turn {
     e.attack = null
     const melee: { enemy: CombatEnemy; attacks: EnemyAttack[] }[] = []
     const incoming: Incoming[] = []
+    // Attacks on companions are answered by them, outside this turn.
+    const others: NonNullable<Encounter['others']> = []
+    if (this.s.health === 0 && e.guard) for (const x of this.alive()) x.prey ??= e.guard
     for (const enemy of this.alive()) {
       const type = this.type(enemy)
       if (enemy.stunned) {
@@ -339,6 +342,10 @@ class Turn {
         continue
       }
       if (type.harmless) { this.say(`${enemy.name} skäller och avslöjar var du är.`, `${enemy.name} barks and gives away where you are.`, type.page); continue }
+      if (enemy.prey) {
+        for (const attack of type.attacks) others.push({ prey: enemy.prey, enemies: [enemy.uid], attack })
+        continue
+      }
       for (const attack of type.attacks) if (attack.range === 'ranged') incoming.push({ enemies: [enemy.uid], attack })
       const close = type.attacks.filter((a) => a.range === 'melee')
       if (close.length === 0) continue
@@ -362,6 +369,7 @@ class Turn {
       incoming.push({ enemies: group.map((m) => m.enemy.uid), attack: group[0].attacks[wave] })
     }
     e.incoming = incoming
+    if (others.length > 0) e.others = [...(e.others ?? []), ...others]
     this.nextAttack()
   }
 
@@ -370,6 +378,12 @@ class Turn {
     const e = this.e
     if (this.roll) return
     if (this.alive().length === 0) return this.settle()
+    if (this.s.health === 0 && e.guard && e.incoming.length > 0) {
+      const prey = e.guard
+      e.others = [...(e.others ?? []), ...e.incoming.map((i) => ({ prey, enemies: i.enemies, attack: i.attack }))]
+      e.incoming = []
+      this.say('Dina följeslagare drar till sig dem.', 'Your companions draw them away.', null)
+    }
     if (e.incoming.length === 0) return this.newRound()
     e.phase = 'react'
     const names = e.incoming[0].enemies.map((id) => this.enemy(id).name)
@@ -1467,10 +1481,10 @@ export function gmCheck(state: Survivor, check: GmCheck, rules: string[]): Step 
   return finish(turn, false)
 }
 
-export function gmBoost(state: Survivor, input: { difficulty: Difficulty; lift: boolean; ally: boolean }, rules: string[], rng: Rng = randomDie): Step {
+export function gmBoost(state: Survivor, input: { difficulty: Difficulty; lift: boolean; ally: boolean; partner?: number }, rules: string[], rng: Rng = randomDie): Step {
   if (!input.ally && !rules.includes('soloHelper')) throw new RuleError('Att lyfta någon kräver två. Du behöver sällskap, eller husregeln Hjälpande hand.', 'Boosting takes two. You need company, or the house rule Helping hand.', 80)
   const turn = new Turn(state, rules, rng)
-  turn.ask(input.lift ? 'brutality' : 'elusive', input.lift ? ['Lyft din partner', 'Boost your partner'] : ['Hoppa från händerna', 'Jump from the boost'], { t: 'boost', dc: BOOST_DC[input.difficulty], ally: rng(10) }, { page: 80 })
+  turn.ask(input.lift ? 'brutality' : 'elusive', input.lift ? ['Lyft din partner', 'Boost your partner'] : ['Hoppa från händerna', 'Jump from the boost'], { t: 'boost', dc: BOOST_DC[input.difficulty], ally: input.partner ?? rng(10) }, { page: 80 })
   return finish(turn, false)
 }
 

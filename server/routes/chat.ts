@@ -8,7 +8,8 @@ import { filterSuggestions, parseSuggestions } from '../../src/lib/suggestions'
 import type { AiProvider, Campaign } from '../../src/types/database'
 import { askModel, loadSettings, resolveProvider } from '../lib/ai'
 import { callerId } from '../lib/auth'
-import { storyBudget } from '../lib/budget'
+import { MAX_PLAYER_CHARS, storyBudget } from '../lib/budget'
+import { object, type Raw } from '../lib/read'
 import { modelOf } from '../lib/models'
 import { writeWithOptional } from '../lib/optional-columns'
 import { ControlBlockFilter } from '../lib/stream-filter'
@@ -16,6 +17,7 @@ import { supabaseAdmin } from '../lib/supabase-admin'
 import type { StoryLanguage } from '../prompts/shared'
 import { changeGame, loadGame, type GameRow } from '../services/game-state'
 import { updateSceneMemory } from '../services/scene-memory'
+import { asMechanics, boostPartner, companionIds, completeFight, ensureProfile, partyAfterReply, partyTurn, partyView, settleParty } from '../services/party'
 import { buildStoryRequest, TooLong } from '../services/story-context'
 import { clueIn, takeSnapshot, worldChanges } from '../services/turn-changes'
 import { parseGameState, processGameState, toPlayerGameState, type GameState } from '../services/world-state'
@@ -62,7 +64,12 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
     const campaign = data as Campaign
     const game = gameModule(campaign)
     const { engine } = game
-    const state: GameRow | null = engine ? await loadGame(campaign) : null
+    // The page says which game it believes this is. A mismatch stops before anything is rolled.
+    if (req.body.system_id !== undefined && req.body.system_id !== game.info.id) {
+      res.status(409).json({ error: 'This campaign is played with other rules', code: 'wrong_rules' })
+      return
+    }
+    let state: GameRow | null = engine ? await loadGame(campaign) : null
     if (engine && !state) throw new Error('This campaign has no saved character')
 
     // The same turn is never answered, saved or charged twice.
@@ -87,7 +94,15 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
     const language: StoryLanguage = campaign.game_settings?.language === 'sv' ? 'sv' : 'en'
     const context = { userId, campaignId: campaign_id, sessionId: session_id, turnId, systemId: game.info.id }
 
+    if (message.length > MAX_PLAYER_CHARS) throw new TooLong()
+    const turn = { sessionId: session_id ?? null, turnId: turnId ?? null }
+    const party = await partyTurn({ ...turn, campaign, game, message, provider, language, context }).catch((err) => {
+      console.error('Companions could not take part:', err instanceof Error ? err.message : 'unknown')
+      return null
+    })
+    if (party?.game) state = party.game
     const request = await buildStoryRequest({
+      companions: party?.block,
       campaign, game, state, provider, budget, language, message, sessionId: session_id, turnId, context,
       fallbackHistory: Array.isArray(history) ? history : [],
     })
@@ -95,6 +110,10 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
     const telling = engine && state ? engine.untold(state) as { id: string; changes?: Change[] }[] : []
 
     begin()
+    if (party) {
+      if (party.damage.length > 0 || party.healing.length > 0) send({ gameState: { combatDamage: party.damage, combatHealing: party.healing } })
+      if (engine && state) send({ game: engine.view(campaign, state) })
+    }
     const visible = new ControlBlockFilter()
     const { text } = await askModel({
       task: 'story', provider, context, system: request.system, messages: request.messages, maxOutput: budget.output,
@@ -106,10 +125,12 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
     const rest = visible.flush()
     if (rest) send({ content: rest })
 
+    let needProfile: string[] = []
     try {
       const narrative = cleanNarrative(text)
       const suggestions = filterSuggestions(parseSuggestions(text), `${request.knownText}\n${narrative}`)
-      const mechanics = telling.length > 0 ? telling : null
+      const decided = [...telling, ...asMechanics(party?.events ?? [])]
+      const mechanics = decided.length > 0 ? decided : null
 
       // Saved here rather than by the browser, so a reload in the middle of
       // a reply neither loses it nor stores it twice.
@@ -123,19 +144,27 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
 
       const raw = parseGameState(text)
       if (saved !== 'already') {
-        const changes = telling.flatMap((t) => t.changes ?? [])
+        const changes = [...telling.flatMap((t) => t.changes ?? []), ...party?.changes ?? []]
+        if (raw && !engine) {
+          const { data: sheet } = raw.combatStart ? await supabaseAdmin.from('character_sheets').select('*').eq('campaign_id', campaign_id).maybeSingle() : { data: null }
+          completeFight(raw as Raw, object(sheet?.data))
+          // Only the rules change a companion's health, never the storyteller.
+          const companions = await companionIds(campaign)
+          for (const key of ['combatDamage', 'combatHealing', 'conditionsApplied', 'conditionsLifted'] as const) if (Array.isArray(raw[key])) Object.assign(raw, { [key]: (raw[key] as { target?: string }[]).filter((x) => !companions.some((id) => id === x?.target || id.slice(0, 8) === x?.target)) })
+        }
         const reported = raw && Object.fromEntries(game.fields.flatMap((key) => (raw[key] !== undefined ? [[key, raw[key]]] : []))) as GameState | null
         if (reported) {
           // Rewards in this game go through an offer, never straight into a bag.
           if (engine && reported.questUpdate) delete reported.questUpdate.reward
           if (!engine) send({ gameState: toPlayerGameState(reported) })
           const before = await takeSnapshot(campaign_id)
-          await processGameState(reported, campaign_id, session_id)
+          await processGameState(reported, campaign_id, session_id, { narrative, messageId })
           changes.push(...worldChanges(before, await takeSnapshot(campaign_id), clueIn(reported.memoryUpdate)))
         }
+        const { data: fresh } = await supabaseAdmin.from('campaigns').select('*').eq('id', campaign_id).single()
+        const now = (fresh ?? campaign) as Campaign
         if (engine) {
-          const { data: fresh } = await supabaseAdmin.from('campaigns').select('*').eq('id', campaign_id).single()
-          const now = (fresh ?? campaign) as Campaign
+          changes.push(...await boostPartner(now, turn, raw as Raw | null, await loadGame(campaign)))
           const moved = reported?.locationUpdate && (!reported.locationUpdate.status || reported.locationUpdate.status === 'visited') ? reported.locationUpdate.type : undefined
           let notes: unknown[] = []
           let motif: string | undefined
@@ -152,6 +181,15 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
           for (const note of notes) send({ ruleNote: note })
           changes.push(...own)
         }
+        const after = await partyAfterReply(now, turn, raw as Raw | null, saved === 'failed' ? [] : party?.told ?? [])
+        if (after) {
+          changes.push(...after.changes)
+          for (const note of after.notes) send({ ruleNote: { text: note.text, page: note.page } })
+          needProfile = after.needProfile
+          const settled = engine ? await settleParty(now, session_id ?? null) : null
+          if (settled?.game && engine) { send({ game: engine.view(now, settled.game) }); changes.push(...settled.changes) }
+          send({ party: await partyView(now) })
+        }
         const shown = mergeChanges(changes)
         if (messageId && shown.length > 0) {
           send({ changes: shown })
@@ -166,6 +204,8 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
     // The player can go on reading and writing. The connection stays open a
     // little longer, because the server may be stopped when it closes.
     done()
+    // Someone new gets their numbers once. The page asks again until they are there.
+    for (const id of needProfile) await ensureProfile({ ...turn, campaign, game, provider, context }, id).catch((err) => console.error('Could not make a profile:', err instanceof Error ? err.message : 'unknown'))
     if (session_id) await updateSceneMemory({ sessionId: session_id, budget, provider, narrator: game.narrator, language, context })
     res.end()
   } catch (err) {

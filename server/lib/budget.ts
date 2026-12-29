@@ -3,7 +3,7 @@
 import type { AiLevel } from '../../src/lib/ai-levels'
 import type { ModelProfile } from './models'
 
-export type Task = 'story' | 'scene-memory' | 'diary' | 'npc-update' | 'tavern' | 'loot'
+export type Task = 'story' | 'scene-memory' | 'diary' | 'npc-update' | 'tavern' | 'loot' | 'party' | 'appearance'
 
 export interface StoryBudget {
   /** All input together, in estimated tokens. */
@@ -32,7 +32,7 @@ export function storyBudget(level: AiLevel, model: ModelProfile): StoryBudget {
 
 /** Output limits for the other tasks. Their input is limited where it is built. */
 export const TASK_OUTPUT: Record<Exclude<Task, 'story'>, number> = {
-  'scene-memory': 700, diary: 1024, 'npc-update': 700, tavern: 1024, loot: 1024,
+  'scene-memory': 700, diary: 1024, 'npc-update': 700, tavern: 1024, loot: 1024, party: 1500, appearance: 300,
 }
 /** The longest diary source, in characters, before the summary replaces the start of it. */
 export const DIARY_SOURCE_CHARS = 48_000

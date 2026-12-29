@@ -20,7 +20,7 @@ html[data-theme] body { background-color: var(--color-midnight); }
   --color-parchment: #ECEAE5; --color-parchment-dark: #D2CFC8; --color-stone: #ABA9A3; --color-mist: #9C9A95;
   --font-display: 'Source Sans 3', system-ui, sans-serif; --font-body: 'Source Sans 3', system-ui, sans-serif; --font-ui: 'Source Sans 3', system-ui, sans-serif; --font-sans: 'Source Sans 3', system-ui, sans-serif;
   --display-case: none; --story-size: 1;
-  --play-ground: #131416; --side-muted: #ABA9A3; --side-meta: #D2CFC8; --side-surface: #18191C; --side-line: #4A4D53; --side-accent: #D6D2C8; --side-accent-light: #EBE8E0; --side-weight: 600; --side-spacing: 0.03em;
+  --play-ground: #131416; --side-text: #ECEAE5; --side-muted: #ABA9A3; --side-meta: #D2CFC8; --side-surface: #18191C; --side-line: #4A4D53; --side-accent: #D6D2C8; --side-accent-light: #EBE8E0; --side-health: #A9C2A6; --side-warning: #E09A93; --side-weight: 600; --side-spacing: 0.03em;
 }
 
 [data-theme='dnd'] {
@@ -28,9 +28,9 @@ html[data-theme] body { background-color: var(--color-midnight); }
   --color-gold: #C5A16B; --color-gold-light: #D9BC8C; --color-gold-dim: #9C7F54; --color-blood: #743B38; --color-blood-light: #DE9A94; --color-forest: #536B53; --color-forest-light: #A9C2A6;
   --color-mystic: #5B5470; --color-mystic-light: #BDB3D2; --color-ember: #B8794A;
   --color-parchment: #E8DDC6; --color-parchment-dark: #D3C7AE; --color-stone: #ABA59A; --color-mist: #9D978C;
-  --font-display: 'EB Garamond', Georgia, serif; --font-body: 'EB Garamond', Georgia, serif; --font-ui: 'Source Sans 3', system-ui, sans-serif; --font-sans: 'Source Sans 3', system-ui, sans-serif;
+  --font-display: 'EB Garamond', Lora, Georgia, serif; --font-body: 'EB Garamond', Lora, Georgia, serif; --font-ui: 'Source Sans 3', system-ui, sans-serif; --font-sans: 'Source Sans 3', system-ui, sans-serif;
   --display-case: none; --story-size: 1;
-  --play-ground: #090F13; --side-muted: #B5AF9F; --side-meta: #E2DAC8; --side-surface: #0D1419; --side-line: #4B4D4E; --side-accent: #DEA64F; --side-accent-light: #EFC27C; --side-weight: 600; --side-spacing: 0.06em;
+  --play-ground: #0B1016; --side-text: #FFF3DD; --side-muted: #B5AF9F; --side-meta: #E2DAC8; --side-surface: #10171E; --side-line: #4B4D4E; --side-accent: #F5C46E; --side-accent-light: #FAD798; --side-health: #A9C2A6; --side-warning: #EFA79F; --side-weight: 600; --side-spacing: 0.06em;
 }
 
 /* Coal, bone, olive and rust, from the Last Standing design package. */
@@ -41,12 +41,13 @@ html[data-theme] body { background-color: var(--color-midnight); }
   --color-parchment: #ECE9DA; --color-parchment-dark: #D4D2C2; --color-stone: #ADB993; --color-mist: #98A284;
   --font-display: LSBarlow, Impact, sans-serif; --font-body: LSPlex, Arial, sans-serif; --font-ui: LSPlex, Arial, sans-serif; --font-sans: LSPlex, Arial, sans-serif;
   --display-case: uppercase; --story-size: 0.92;
-  --play-ground: #090E0C; --side-muted: #B9B5A4; --side-meta: #D5D1C3; --side-surface: #141A16; --side-line: #4C5048; --side-accent: #E3A468; --side-accent-light: #F0BE90; --side-weight: 700; --side-spacing: 0.035em;
+  --play-ground: #0B100F; --side-text: #F7F1E4; --side-muted: #B3BEB6; --side-meta: #D5D8CE; --side-surface: #131B18; --side-line: #4C5048; --side-accent: #F6AE6C; --side-accent-light: #FAC593; --side-health: #A4BF94; --side-warning: #FF997E; --side-weight: 700; --side-spacing: 0.035em;
 }
-/* The side panel for journal and world: the page's own colours, a little deeper, with a clearer accent.
+/* The side panel for journal, world and group: the page's own colours, a little deeper, with a clearer accent.
    Everything inside keeps using the ordinary names. */
 .play-ground { --color-midnight: var(--play-ground); background-color: var(--color-midnight); }
 .side-panel {
+  --color-parchment: var(--side-text); --color-forest-light: var(--side-health); --color-blood-light: var(--side-warning);
   --color-stone: var(--side-muted); --color-parchment-dark: var(--side-meta);
   --color-dark-navy: var(--side-surface); --color-navy: var(--side-line); --color-gold: var(--side-accent); --color-gold-light: var(--side-accent-light);
   --font-ui: var(--font-body);
@@ -56,11 +57,13 @@ html[data-theme] body { background-color: var(--color-midnight); }
 .side-heading { font-size: 1.4375rem; line-height: 1.875rem; font-weight: var(--side-weight); color: var(--color-parchment); }
 .side-sub { font-size: 1.0625rem; line-height: 1.5rem; font-weight: var(--side-weight); color: var(--side-accent); margin-bottom: 0.5rem; }
 .side-title { font-size: 2.125rem; line-height: 1.1; font-weight: var(--side-weight); color: var(--color-parchment); overflow-wrap: anywhere; }
-.side-tab { font-size: 1.125rem; font-weight: var(--side-weight); }
-/* The labels of the menu to the left. On a phone five of them share the width. */
-.side-nav { font-family: var(--font-ui); font-size: 0.75rem; line-height: 1rem; }
-@media (min-width: 48rem) { .side-nav { font-family: var(--font-display); text-transform: uppercase; font-weight: var(--side-weight); font-size: 0.75rem; letter-spacing: 0; color: var(--color-parchment); } [aria-expanded='true'] > .side-nav { color: inherit; } }
-@container (min-width: 26rem) { .side-tab { font-size: 1.4375rem; } }
+.side-tab { font-size: 0.8125rem; font-weight: var(--side-weight); letter-spacing: 0.01em; }
+.side-name { font-family: var(--font-display); font-size: 1.375rem; line-height: 1.2; font-weight: var(--side-weight); color: var(--color-parchment); overflow-wrap: anywhere; }
+/* The labels of the menu to the left. On a phone six of them share the width. */
+.side-nav { font-family: var(--font-ui); font-size: 0.6875rem; line-height: 1rem; letter-spacing: -0.03em; }
+@media (min-width: 48rem) { .side-nav { font-family: var(--font-display); text-transform: uppercase; font-weight: var(--side-weight); font-size: 0.6875rem; letter-spacing: -0.02em; color: var(--color-parchment); } [aria-expanded='true'] > .side-nav { color: inherit; } }
+@container (min-width: 26rem) { .side-tab { font-size: 1.0625rem; letter-spacing: var(--side-spacing); } }
+@container (min-width: 34rem) { .side-tab { font-size: 1.25rem; } }
 .scene-title { font-family: var(--font-display); text-transform: uppercase; letter-spacing: var(--side-spacing); font-weight: var(--side-weight); font-size: clamp(2.25rem, 3.6vw, 3.5rem); line-height: 1.1; color: var(--color-parchment); }
 .side-label { font-size: 1.0625rem; font-weight: 700; }
 .side-kicker { font-size: 1.0625rem; font-weight: var(--side-weight); color: var(--side-accent); letter-spacing: 0.12em; }

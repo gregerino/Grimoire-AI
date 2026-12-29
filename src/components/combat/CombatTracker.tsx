@@ -82,7 +82,7 @@ export function CombatTracker() {
         <AnimatePresence initial={false}>
           {initiativeOrder.map((combatant, idx) => {
             const isCurrent = idx === currentTurnIndex
-            const isDead = combatant.hp.current === 0 && !combatant.isPlayer
+            const isDead = combatant.hp.current === 0 && !combatant.isPlayer && !combatant.ally
 
             return (
               <motion.div
@@ -138,21 +138,22 @@ export function CombatTracker() {
                         >
                           {combatant.name}
                         </span>
+                        {combatant.ally && <span className="text-xs text-forest-light">{tr('I sällskapet', 'With you')}</span>}
                         {isDead && <Skull className="h-3 w-3 text-gray-600" />}
                         <span className="text-xs text-gray-600">
                           {tr('Initiativ', 'Initiative')} {combatant.initiative}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
+{!combatant.look && <div className="flex items-center gap-1.5">
                         <Shield className="h-3 w-3 text-blue-400" />
                         <span className="text-xs font-medium text-blue-400">
                           {combatant.ac}
                         </span>
-                      </div>
+                      </div>}
                     </div>
 
                     {/* HP Bar */}
-                    <div className="mt-1.5">
+                    {combatant.look ? <p className="mt-1 text-xs text-stone">{combatant.look}</p> : <div className="mt-1.5">
                       <HpBar
                         current={combatant.hp.current}
                         max={combatant.hp.max}
@@ -164,7 +165,7 @@ export function CombatTracker() {
                           {combatant.hp.current}/{combatant.hp.max}
                         </span>
                       </div>
-                    </div>
+                    </div>}
 
                     {/* Conditions */}
                     <AnimatePresence>
@@ -185,7 +186,7 @@ export function CombatTracker() {
                             >
                               <ConditionBadge
                                 condition={cond}
-                                onRemove={() => removeCondition(combatant.id, cond)}
+                                onRemove={combatant.ally ? undefined : () => removeCondition(combatant.id, cond)}
                               />
                             </motion.div>
                           ))}

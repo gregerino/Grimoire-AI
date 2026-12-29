@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocal } from '@/hooks/useLocal'
 import { useAuthStore } from '@/stores/authStore'
+import { usePortraitStore } from '@/stores/portraitStore'
 import { readLocal, writeLocal } from '@/lib/local'
 import { useRealtimeTable } from '@/hooks/useRealtimeTable'
 import { ApiError, deleteEntry, getJournal, patchJournalState, putEntry } from '@/lib/api'
@@ -100,6 +101,9 @@ export function useJournalData({ campaignId, campaign, sessions, sessionId, star
   useEffect(() => { void load() }, [load])
 
   const { refetch: refetchNpcs } = npcTable
+  // A picture made in any panel is the same picture everywhere.
+  const pictures = usePortraitStore((st) => st.changed)
+  useEffect(() => { if (pictures > 0) void refetchNpcs() }, [pictures, refetchNpcs])
   const { refetch: refetchPlaces } = placeTable
   const { refetch: refetchQuests } = questTable
   /** After a turn, or after an edit in one of the tabs. */

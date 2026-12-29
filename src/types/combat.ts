@@ -23,6 +23,10 @@ export interface Combatant {
   hp: { current: number; max: number }
   ac: number
   isPlayer: boolean
+  /** Travels with the player. The numbers come from the group and are not changed here. */
+  ally?: boolean
+  /** How they look, when the player does not know the numbers. */
+  look?: string
   conditions: Condition[]
 }
 

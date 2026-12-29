@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'fs'
 import { describe, expect, it } from 'vitest'
 import map from '../../docs/last-standing/regelkarta.json'
 
-const tests = ['src/games/last-standing/engine.test.ts', 'server/routes/last-standing-turn.test.ts'].map((f) => readFileSync(f, 'utf8').replaceAll("\\'", "'")).join('\n')
+const tests = ['src/games/last-standing/engine.test.ts', 'src/games/last-standing/fellow.test.ts', 'server/routes/last-standing-turn.test.ts'].map((f) => readFileSync(f, 'utf8').replaceAll("\\'", "'")).join('\n')
 const offsets = map.pageOffsets as [number, number, number][]
 
 describe('the rule map', () => {

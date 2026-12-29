@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Npc, WorldLocation } from '@/types/database'
-import { isWithin, metAt, peopleAt } from './people'
+import { metAt, peopleAt } from './people'
+import { isWithin } from './places'
 
 const place = (id: string, parent_id: string | null = null) => ({ id, name: id, parent_id, npcs: [], discovered: true }) as unknown as WorldLocation
 const person = (id: string, location_id: string | null) => ({ id, name: id, location_id, merged_into: null }) as unknown as Npc

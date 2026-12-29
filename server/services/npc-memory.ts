@@ -65,7 +65,7 @@ export function npcPromptBlock(
   return `[PEOPLE AND WHAT EACH OF THEM REMEMBERS]\n${lines.join('\n')}\n[END PEOPLE]`
 }
 
-export interface NpcMet { npcId?: string; name: string; race?: string; disposition?: string; description?: string }
+export interface NpcMet { npcId?: string; name: string; race?: string; disposition?: string; description?: string; appearance?: string }
 export interface NpcInteraction {
   npcId?: string
   npcName: string
@@ -111,11 +111,11 @@ async function askPlayer(
   if (error) console.error('Could not save NPC review:', error.message)
 }
 
-/** Returns the new NPC when one was created. */
+/** Returns who it was, when that is certain. */
 export async function recordNpcMet(
   met: NpcMet,
   ctx: { campaignId: string; sessionId?: string; locationId: string | null },
-): Promise<{ id: string; campaign_id: string; name: string; race: string | null; occupation: string | null; description: string | null } | null> {
+): Promise<string | null> {
   if (!met?.name?.trim()) return null
   const npcs = await loadNpcs(ctx.campaignId)
   const match = matchNpc(met.name, npcs, met.npcId)
@@ -124,7 +124,7 @@ export async function recordNpcMet(
     if (ctx.locationId) {
       await supabaseAdmin.from('npcs').update({ location_id: ctx.locationId }).eq('id', match.npc.id)
     }
-    return null
+    return match.npc.id
   }
   if (match.kind === 'uncertain') {
     await askPlayer(ctx.campaignId, ctx.sessionId, met.name, match.candidates.map((c) => c.id), { met })
@@ -141,9 +141,9 @@ export async function recordNpcMet(
       disposition: DISPOSITIONS.includes(met.disposition ?? '') ? met.disposition : 'neutral',
       ...(ctx.locationId && { location_id: ctx.locationId }),
     })
-    .select('id, campaign_id, name, race, occupation, description')
+    .select('id')
     .single()
-  return data ?? null
+  return data?.id ?? null
 }
 
 export async function recordNpcInteraction(

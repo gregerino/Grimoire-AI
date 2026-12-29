@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ChevronDown, ChevronRight, MapPin, MoreHorizontal, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, MapPin, MoreHorizontal, User, type LucideIcon } from 'lucide-react'
 import { placeStatus, placeType } from '@/components/world/place-labels'
 import { useTr } from '@/lib/i18n'
 import { dispositionLabel } from '@/lib/labels'
@@ -60,12 +60,12 @@ export function BackLink({ label, onClick }: { label: string; onClick: () => voi
   )
 }
 
-/** The picture of a person, or the first letter. */
+/** The picture of a person, or a plain outline: nobody gets a face that the story has not given them. */
 export function Face({ npc, className }: { npc: Npc; className: string }) {
   const [broken, setBroken] = useState<string | null>(null)
   return npc.portrait_url && broken !== npc.portrait_url
     ? <img src={npc.portrait_url} alt="" loading="lazy" onError={() => setBroken(npc.portrait_url)} className={`${className} shrink-0 rounded-md border border-navy object-cover`} />
-    : <span aria-hidden="true" className={`${className} flex shrink-0 items-center justify-center rounded-md border border-navy bg-midnight font-display text-2xl text-gold`}>{npc.name.charAt(0)}</span>
+    : <span aria-hidden="true" className={`${className} flex shrink-0 items-center justify-center rounded-md border border-dashed border-stone/70 bg-midnight text-stone`}><User className="h-2/5 w-2/5" strokeWidth={1.25} /></span>
 }
 
 export function PlaceFace({ place, className }: { place: WorldLocation; className: string }) {

@@ -77,6 +77,8 @@ async function lastScene(campaignId: string, sessionId: string | undefined, narr
 export async function buildStoryRequest(input: {
   campaign: Campaign; game: ServerGame; state: GameRow | null; provider: AiProvider; budget: StoryBudget; language: StoryLanguage
   message: string; sessionId?: string; turnId?: string; fallbackHistory: { role: string; content: string }[]; context: CallContext
+  /** What companions are doing, already decided. */
+  companions?: string
 }): Promise<StoryRequest> {
   const { campaign, game, state, budget, language, message, sessionId } = input
   if (message.length > MAX_PLAYER_CHARS) throw new TooLong()
@@ -122,6 +124,7 @@ export async function buildStoryRequest(input: {
     state && game.engine ? game.engine.state(campaign, state, language) : '',
     worldBlock(campaign, game, (places.data ?? []) as Place[], factions.data ?? [], reputation.data ?? [], (quests.data ?? []) as Quest[], recent),
     threadPromptBlock(threads, day, names),
+    input.companions ?? '',
     resolved,
   ].filter(Boolean)
   const model = modelOf(input.provider)

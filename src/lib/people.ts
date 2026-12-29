@@ -1,5 +1,6 @@
 import type { Npc, NpcInteractionLog, WorldLocation } from '@/types/database'
 import { normalizeName, resolveMerged } from './npc-match'
+import { isWithin } from './places'
 
 /** Memories stay with the entry they were saved on and are shown together. Newest first. */
 export function memoriesByPerson(logs: NpcInteractionLog[], npcs: Npc[]): Map<string, NpcInteractionLog[]> {
@@ -20,16 +21,6 @@ export const aliasesOf = (npc: Npc, npcs: Npc[]) => npcs.filter((n) => n.id !== 
 /** Where someone was last known to be. An older entry may only have the name of the place. */
 export const placeOf = (npc: Npc, places: WorldLocation[]) =>
   places.find((p) => p.id === npc.location_id) ?? (npc.location ? places.find((p) => normalizeName(p.name) === normalizeName(npc.location!)) : undefined)
-
-/** Whether a place is this one, or lies inside it: the lower deck of a boat at the pier is at the pier. */
-export function isWithin(id: string | null | undefined, outer: string, places: WorldLocation[]): boolean {
-  const seen = new Set<string>()
-  for (let at = id; at && !seen.has(at); at = places.find((p) => p.id === at)?.parent_id) {
-    if (at === outer) return true
-    seen.add(at)
-  }
-  return false
-}
 
 /** With `places`, also those in a place inside this one. */
 export const peopleAt = (place: WorldLocation, npcs: Npc[], places: WorldLocation[] = []) =>

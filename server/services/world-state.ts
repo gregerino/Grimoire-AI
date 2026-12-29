@@ -1,7 +1,8 @@
 // Writes what the model reports after a turn: world, people, quests and, for
 // D&D, the character. The caller has already removed fields the game does not use.
 import { supabaseAdmin } from '../lib/supabase-admin'
-import { drawLocation, drawNpc } from './auto-images'
+import { drawLocation } from './auto-images'
+import { recordAppearance } from './portraits'
 import { loadNpcs, recordNpcInteraction, recordNpcMet } from './npc-memory'
 import { applyThreadUpdates, type ThreadUpdate } from './story-threads'
 
@@ -45,6 +46,8 @@ export interface GameState {
     race?: string
     disposition: string
     description?: string
+    /** Only what the player has been told they can see. */
+    appearance?: string
   } | null
   questUpdate?: {
     title: string
@@ -135,6 +138,7 @@ export async function processGameState(
   gs: GameState,
   campaignId: string,
   sessionId?: string,
+  source?: { narrative: string; messageId: string | null },
 ): Promise<void> {
   const updates: Record<string, unknown> = {}
 
@@ -591,8 +595,9 @@ export async function processGameState(
     const ctx = { campaignId, sessionId, locationId: campaign?.current_location_id ?? null }
 
     if (gs.npcMet) {
-      const created = await recordNpcMet(gs.npcMet, ctx)
-      if (created) void drawNpc(created)
+      // Meeting someone never makes a picture. The player asks for it when they want one.
+      const id = await recordNpcMet(gs.npcMet, ctx)
+      if (id && source) await recordAppearance({ campaignId, npcId: id, text: gs.npcMet.appearance, narrative: source.narrative, messageId: source.messageId })
     }
     if (gs.npcInteraction) await recordNpcInteraction(gs.npcInteraction, ctx)
   }

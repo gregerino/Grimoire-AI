@@ -1,4 +1,5 @@
 import type { Campaign } from '../../src/types/database'
+import { COMPANIONS } from './party'
 import { DIFFICULTIES, ENEMIES, LOOT_THEMES, SKILL_NAMES, SKILLS } from '../../src/games/last-standing/data'
 import type { Survivor } from '../../src/games/last-standing/state'
 import { KNOWN } from '../../src/games/last-standing/things'
@@ -47,7 +48,7 @@ Propose at most one of action, check, encounter, boost, offer or event in a repl
 - The app runs the fight. Do not narrate attacks that are not in RESOLVED ACTION. Keep early and lone encounters small: one to three enemies.
 ${enemyList()}
 
-"boost": when the survivor needs a lift over something high: { "difficulty": "normal", "lift": false, "ally": true }. lift: the survivor lifts the other person. ally: someone is there to help.
+"boost": when the survivor needs a lift over something high: { "difficulty": "normal", "lift": false, "ally": true, "npcId": "1a2b3c4d" }. lift: the survivor lifts the other person. ally: someone is there to help. npcId: that person, when they are listed under COMPANIONS.
 
 "offer": a trade or a gift the player can accept in the app: { "from": "Alma", "gives": { "pills": 10, "ammo": { "9mm": 3 }, "items": ["A hand-drawn map"] }, "costs": { "parts": 15 } }. Also parts, kits, medicine and materials (binding, rag, alcohol, blade, sugar, explosive). Leave costs empty for a gift. Keep amounts small. Use it when someone else holds out the thing and the player has not answered yet.
 
@@ -71,6 +72,8 @@ Include locationUpdate when the survivor enters an area or hears about a new one
 
 ${PEOPLE}
 - Leave out race. People are people here.
+
+${COMPANIONS}
 
 ${THREADS}
 

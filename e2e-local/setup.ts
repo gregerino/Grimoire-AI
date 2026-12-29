@@ -6,15 +6,18 @@ export const OTHER = '00000000-0000-4000-8000-000000000002'
 
 type Row = Record<string, unknown>
 export type Tables = Record<string, Row[]>
-interface State { tables: Tables; writes: { method: string; table: string }[]; modelCalls: { url: string; system: string }[] }
+interface State { tables: Tables; writes: { method: string; table: string }[]; modelCalls: { url: string; system: string }[]; pictures: string[] }
 
 const post = (path: string, body: unknown) => fetch(MOCK + path, { method: 'POST', body: JSON.stringify(body) })
-export const reset = (tables: Tables, migrated = true, journal = true, images = true) => post('/control/reset', { tables, migrated, journal, images })
+export const reset = (tables: Tables, migrated = true, journal = true, images = true, party = true) => post('/control/reset', { tables, migrated, journal, images, party })
 /** Every request for these tables fails until the list is emptied. */
 export const breakTables = (...tables: string[]) => post('/control/break', { tables })
 export const removeRow = (table: string, id: string) => post('/control/remove', { table, id })
 export const reply = (text: string, state?: object) =>
   post('/control/reply', { text: state ? `${text}\n\`\`\`gamestate\n${JSON.stringify(state)}\n\`\`\`` : text })
+/** What the steps around the story answer: the companions' plan, someone's numbers, or how they look. */
+export const step = (kind: 'plan' | 'profile' | 'appearance', answer: string | object) => post('/control/step', { kind, text: typeof answer === 'string' ? answer : JSON.stringify(answer) })
+export const pictures = (how: { ms?: number; fail?: boolean }) => post('/control/pictures', how)
 export const delayReplies = (ms: number) => post('/control/delay', { ms })
 export const state = async (): Promise<State> => (await fetch(`${MOCK}/control/state`)).json()
 

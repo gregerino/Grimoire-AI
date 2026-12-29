@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Loader2, X } from 'lucide-react'
 import { AudioMixer } from '@/components/audio/AudioMixer'
@@ -32,6 +32,7 @@ import { gameOrNull, hasFeature } from '@/games/registry'
 import { gameUi } from '@/games/ui'
 import { useAudio } from '@/hooks/useAudio'
 import type { GameView } from '@/games/last-standing/view'
+import { PartyContext, useAllies, useParty, type PartyTools } from '@/hooks/useParty'
 import { useDraft } from '@/hooks/useDraft'
 import { shouldTell, useGame, whatHappened } from '@/hooks/useGame'
 import { usePlaySession } from '@/hooks/usePlaySession'
@@ -43,7 +44,9 @@ import type { SttLanguage } from '@/hooks/useSpeechRecognition'
 import { useNames } from '@/hooks/useNames'
 import { useVisibleHeight } from '@/hooks/useVisibleHeight'
 import type { GameState, RuleNote } from '@/lib/api'
+import type { Bilingual } from '@/games/types'
 import { useTr } from '@/lib/i18n'
+import { addLine, takeBack } from '@/lib/party'
 import type { ChangeTarget, Source } from '@/lib/journal'
 import { close, closedSide, openHome, openTab, push, SIDE_BY_SIDE, topOf, type Side, type SideView } from '@/lib/side-panel'
 import { readLocal, writeLocal } from '@/lib/local'
@@ -71,9 +74,10 @@ export function PlayPage() {
 const SHARED_TABS = { game: 1, audio: 1, memory: 1, library: 1 }
 
 interface TabMemory { tabs: Partial<Record<AreaId, string>> }
-/** The two areas that share the side panel. */
-const SIDE_TABS = { diary: 'journal', world: 'world' } as const
+/** The areas that share the side panel. */
+const SIDE_TABS = { diary: 'journal', world: 'world', party: 'party' } as const
 const isSide = (area: AreaId): area is keyof typeof SIDE_TABS => area in SIDE_TABS
+const AREA_OF = { journal: 'diary', world: 'world', party: 'party' } as const
 const besideStory = () => window.matchMedia(SIDE_BY_SIDE).matches
 
 interface PlayProps {
@@ -109,6 +113,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
 
   const inCombat = useCombatStore((s) => s.inCombat)
   const receiveGame = useRef<(game: GameView) => void>(() => {})
+  const receiveParty = useRef<(party: PartyTools['view'] & object) => void>(() => {})
   const receiveNote = useRef<(note: RuleNote) => void>(() => {})
 
   useVisibleHeight()
@@ -167,6 +172,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     campaignId, ttsLanguage, onStoryChunk: speakSoFar, onStoryDone: speakRest, onGameState,
     onGame: useCallback((next: GameView) => receiveGame.current(next), []),
     onRuleNote: useCallback((note: RuleNote) => receiveNote.current(note), []),
+    onParty: useCallback((next: PartyTools['view'] & object) => receiveParty.current(next), []),
     onTooLong: useCallback((text: string) => setInput((now) => now || text), [setInput]),
   })
   const { campaign, moment, messages, streaming } = play
@@ -182,6 +188,22 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     receiveGame.current = rules.receive
     receiveNote.current = rules.note
   }, [rules.receive, rules.note])
+
+  // --- The group ---
+  const group = useParty(campaignId, gameInfo?.id ?? null, `${play.waitingForLateReply}:${game?.version ?? 0}`)
+  useEffect(() => { receiveParty.current = group.receive }, [group.receive])
+  /** The words put in the field last. */
+  const [suggested, setSuggested] = useState<string | null>(null)
+  const storyLanguage = campaign?.game_settings?.language === 'sv' ? 0 : 1
+  const suggest = (text: Bilingual) => {
+    const line = text[storyLanguage]
+    const el = document.getElementById('say') as HTMLTextAreaElement | null
+    // The cursor stays where the player left it in their own text.
+    const spot = el?.value.trim() ? [el.selectionStart, el.selectionEnd] : null
+    setInput((now) => addLine(now, line))
+    setSuggested(line)
+    requestAnimationFrame(() => el?.setSelectionRange(spot?.[0] ?? line.length, spot?.[1] ?? line.length))
+  }
 
   // --- Turns ---
   const send = async (displayed: string, modelText?: string) => {
@@ -341,6 +363,22 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const names = useNames(journal.npcs, journal.places)
   const canReturn = side.stacks[side.tab].length > 1 || topOf(side).query !== ''
 
+  const personNames = useMemo(() => new Map(journal.npcs.map((n) => [n.id, n.name])), [journal.npcs])
+  useAllies(group.view, personNames, useCallback((text: Bilingual) => tr(...text), [tr]))
+  const party: PartyTools = {
+    view: group.view, status: group.status, load: group.load, choose: group.choose,
+    suggest, suggested: suggested && input.includes(suggested) ? suggested : null,
+    takeBack: () => { if (suggested) setInput((now) => takeBack(now, suggested)); setSuggested(null) },
+    toField: () => {
+      if (!besideStory()) setSide((s) => ({ ...s, open: false }))
+      if (chapterId) closeChapter()
+      requestAnimationFrame(() => document.getElementById('say')?.focus())
+    },
+    show: showCard,
+    names: ui ? { own: ['Din överlevare', 'Your survivor'], group: ['Din grupp', 'Your group'] } : { own: ['Din karaktär', 'Your character'], group: ['Ditt sällskap', 'Your party'] },
+    inFight: ui ? !!game?.survivor.encounter : inCombat, kits: game?.survivor.kits ?? 0,
+  }
+
   const { refresh: refreshJournal } = journal
   const wasStreaming = useRef(false)
   useEffect(() => {
@@ -400,6 +438,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
 
   return (
     <JournalContext value={journal}>
+    <PartyContext value={party}>
     <div className="play-ground flex h-[var(--app-height,100dvh)] flex-col overflow-hidden">
       <SceneHeader
         showHealth={!ui}
@@ -419,8 +458,8 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
 
       {ui && game && <Suspense fallback={null}><ui.Status game={game} onOpen={(focus) => openPanel({ area: 'character', tab: 'survivor', focus })} /></Suspense>}
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <AreaNav areas={areas} unseen={journal.unseen.reduce((n, t) => n + t.changes.length, 0)} inCombat={ui ? !!game?.survivor.encounter : inCombat} active={side.open ? (side.tab === 'journal' ? 'diary' : 'world') : panel?.area ?? null} onSelect={toggleArea} />
+      <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
+        <AreaNav areas={areas} unseen={journal.unseen.reduce((n, t) => n + t.changes.length, 0)} inCombat={ui ? !!game?.survivor.encounter : inCombat} active={side.open ? AREA_OF[side.tab] : panel?.area ?? null} needsCare={!!group.view?.members.some((m) => m.presence === 'here' && m.needsCare)} onSelect={toggleArea} />
 
         <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {opened && <SourceBar result={opened.result} onBack={backToScene} onPanel={!side.open && canReturn ? () => openSide((s) => openTab(s, s.tab)) : undefined} />}
@@ -564,7 +603,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
         {side.open && campaign && (
           <SidePanel
             side={side} onSide={setSide} onClose={closeSide}
-            labels={{ journal: areas.diary.label, world: areas.world.label }}
+            labels={{ journal: areas.diary.label, world: areas.world.label, party: areas.party.label }}
             chaptersLabel={areas.diary.tabs.chapters}
             part={(tab) => part(tab) || null}
             quickFocus={cursor.in === 'note' ? cursor.n : 0}
@@ -579,6 +618,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
       <SelectionMenu latestMessageId={latestReply} />
       <JournalToast />
     </div>
+    </PartyContext>
     </JournalContext>
   )
 }

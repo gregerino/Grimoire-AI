@@ -28,6 +28,11 @@ export class TestApp {
   /** Every search in the library: function name and arguments. */
   searches: { name: string; args: Record<string, unknown> }[] = []
   excerpts: { id?: string; content: string; similarity: number; metadata?: Record<string, unknown> }[] = []
+  /** Every request for a picture. No picture is ever really made. */
+  pictures: string[] = []
+  /** Set to hold back pictures until it resolves, or to make them fail. */
+  pictureGate: Promise<void> | null = null
+  pictureFails = false
   /** Set to hold back model answers until the returned function is called. */
   gate: Promise<void> | null = null
   private server!: Server
@@ -67,6 +72,9 @@ export class TestApp {
     this.searches = []
     this.excerpts = []
     this.gate = null
+    this.pictures = []
+    this.pictureGate = null
+    this.pictureFails = false
   }
 
   async call(method: string, path: string, body?: unknown, user = OWNER): Promise<{ status: number; body: any; text: string }> { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -96,7 +104,7 @@ export class TestApp {
         this.searches.push({ name: rpc, args: JSON.parse(String(init?.body ?? '{}')) })
         return json(this.excerpts)
       }
-      if (url.includes('/storage/v1/')) return json({ message: 'none' }, 400)
+      if (url.includes('/storage/v1/')) return url.includes('/generated-images/') ? json({ Key: 'stored' }) : json({ message: 'none' }, 400)
       return this.db.fetch(url, init)
     }
 
@@ -104,6 +112,11 @@ export class TestApp {
     if (url.endsWith('/embeddings')) {
       this.embeddings.push([body.input].flat().join('\n'))
       return json({ data: [{ embedding: Array(1536).fill(0), index: 0 }], model: 'test', usage: { prompt_tokens: 5, total_tokens: 5 } })
+    }
+    if (url.endsWith('/images/generations')) {
+      this.pictures.push(String(body.prompt))
+      if (this.pictureGate) await this.pictureGate
+      return this.pictureFails ? json({ error: { message: 'simulated failure' } }, 400) : json({ data: [{ b64_json: 'aGVq' }] })
     }
     const claude = url.includes('api.anthropic.com')
     if (!claude && !url.endsWith('/chat/completions')) throw new Error(`Blocked call to ${new URL(url).host}`)

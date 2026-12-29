@@ -22,7 +22,9 @@ Example: "The floor tiles ahead shimmer faintly. [danger]You spot a hair-thin wi
 export const PEOPLE = `# NPC Interactions
 Log important exchanges with an NPC, not every line of dialogue:
   "npcInteraction": { "npcName": "Elara", "type": "conversation", "summary": "You told her about the missing caravan. She agreed to help.", "sentiment": "positive" }
-Types: conversation, combat, trade, quest, other. The first time the player meets someone: "npcMet": { "name": "...", "race": "...", "disposition": "friendly|neutral|hostile", "description": "..." }
+Types: conversation, combat, trade, quest, other. The first time the player meets someone: "npcMet": { "name": "...", "race": "...", "disposition": "friendly|neutral|hostile", "description": "...", "appearance": "..." }
+- appearance: only what your reply says the player can see of this one person, in the same words: face, hair, build, clothes, visible gear. Keep a mask, a hood or a hidden face as hidden. Never a secret, an injury the player has not noticed, a true identity or another person's features. Leave it out when your reply does not describe them. Send it again, with "npcId", when you describe someone you already know in more detail.
+- Someone whose name the player does not know gets a label, such as "The stranger at the gate". When the name is revealed, keep using the same "npcId".
 
 NPCs you already know are listed under PEOPLE AND WHAT EACH OF THEM REMEMBERS with a reference such as [npc:1a2b3c4d].
 - For someone on that list, always add "npcId": "1a2b3c4d" to npcInteraction and npcMet. Never invent a reference.

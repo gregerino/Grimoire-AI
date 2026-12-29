@@ -32,7 +32,7 @@ export function SceneHeader({ showHealth, campaign, moment, canEnd, ending, onEn
   const time = moment?.time ? getWorldTime(moment.time.day, moment.time.hour) : null
 
   return (
-    <header className="relative z-20 flex shrink-0 items-center gap-1 border-b border-navy/70 bg-midnight px-2 py-1.5 md:min-h-14 md:px-4">
+    <header className="relative z-20 flex shrink-0 items-center gap-1 border-b border-navy/70 bg-midnight px-2 py-1.5 md:min-h-[3.875rem] md:px-4">
       <Link to="/dashboard" className={iconButton} aria-label={tr('Till startsidan', 'To the start page')}>
         <ArrowLeft className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
       </Link>

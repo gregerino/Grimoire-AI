@@ -78,9 +78,9 @@
     {"id": "optional", "name": "Valbara regler: moral, trauma, Grounded, sökförsök", "pages": [30, 35, 36, 37, 104], "status": "auto", "note": "Alltid av tills spelaren väljer dem.", "tests": ["doubles damage in Grounded only", "rolls the number of attempts only with the optional rule"]},
     {"id": "solo", "name": "Husregler för ensamspel: soloräddning, hjälpande hand", "pages": [], "status": "house", "note": "Finns inte i boken. Alltid av tills spelaren väljer dem.", "tests": ["rescues once, only with the house rule", "needs company to boost"]},
     {"id": "trade", "name": "Byteshandel och belöningar", "pages": [], "status": "gm", "note": "Spelledaren föreslår och spelaren godkänner. Appen drar och lägger till.", "tests": ["gives things only through an offer the player accepts"]},
-    {"id": "boost-partner", "name": "Partnerns egna värden när man lyfter varandra", "pages": [80], "status": "remaining", "note": "Bara överlevarens egen prövning räknas. Boken anger 15 för både normal och svår.", "tests": []},
+    {"id": "boost-partner", "name": "Partnerns egna värden när man lyfter varandra", "pages": [80], "status": "auto", "note": "En följeslagare med egna värden slår själv och båda resultaten läggs ihop. Boken anger 15 för både normal och svår.", "tests": ["adds both rolls when boosting, with the right skill for each"]},
     {"id": "travel", "name": "Resor, häst och fordon", "pages": [113, 114, 115], "status": "remaining", "note": "Berättas av spelledaren utan uträkning.", "tests": []},
     {"id": "special-items", "name": "Infektionsskanner och specialföremål", "pages": [111], "status": "remaining", "note": "Går att äga, men effekten avgörs i berättelsen.", "tests": []},
-    {"id": "companion-care", "name": "Följeslagare som vårdar skador", "pages": [84], "status": "remaining", "note": "Avgörs av spelledaren.", "tests": []}
+    {"id": "companion-care", "name": "Följeslagare som vårdar skador", "pages": [84], "status": "auto", "note": "Följeslagaren slår egen Medicin och använder ett riktigt kit.", "tests": ["shows the whole calculation and doubles before the ceiling", "uses the last kit once", "cannot reach someone who is not here"]}
   ]
 }

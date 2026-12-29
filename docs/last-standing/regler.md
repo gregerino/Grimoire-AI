@@ -2,7 +2,7 @@
 
 Listan bygger på [regelkarta.json](regelkarta.json), som hör till exakt den version av boken vars innehållshash står där. `server/games/rule-map.test.ts` kontrollerar att varje test i kartan finns och att sidomvandlingen går ihop.
 
-PDF-sidan är sidnumret i filen, trycksidan det som står på sidan. Testerna finns i `src/games/last-standing/engine.test.ts` och `server/routes/last-standing-turn.test.ts`.
+PDF-sidan är sidnumret i filen, trycksidan det som står på sidan. Testerna finns i `src/games/last-standing/engine.test.ts`, `fellow.test.ts` och `server/routes/last-standing-turn.test.ts`.
 
 ## Appen räknar
 
@@ -25,6 +25,8 @@ PDF-sidan är sidnumret i filen, trycksidan det som står på sidan. Testerna fi
 | Fynd efter strid | 105 | 118 | drops the weapon and gear of humans, but nothing from infected |
 | Smyga och tyst dödande | 81, 82 | 91, 92 | kills silently with a shiv from behind<br>makes humans alert first, but infected attack at once |
 | Valbara regler: moral, trauma, Grounded, sökförsök | 30, 35, 36, 37, 104 | 38, 43, 44, 45, 117 | doubles damage in Grounded only<br>rolls the number of attempts only with the optional rule |
+| Partnerns egna värden när man lyfter varandra | 80 | 90 | adds both rolls when boosting, with the right skill for each |
+| Följeslagare som vårdar skador | 84 | 94 | shows the whole calculation and doubles before the ceiling<br>uses the last kit once<br>cannot reach someone who is not here |
 
 ## Spelledaren bestämmer
 
@@ -44,10 +46,8 @@ PDF-sidan är sidnumret i filen, trycksidan det som står på sidan. Testerna fi
 
 | Regel | Trycksida | PDF-sida | Test |
 |---|---|---|---|
-| Partnerns egna värden när man lyfter varandra | 80 | 90 | inget |
 | Resor, häst och fordon | 113, 114, 115 | 127, 128, 129 | inget |
 | Infektionsskanner och specialföremål | 111 | 124 | inget |
-| Följeslagare som vårdar skador | 84 | 94 | inget |
 
 ## Tolkningar att stämma av mot boken
 

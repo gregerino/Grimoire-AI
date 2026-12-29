@@ -1,4 +1,5 @@
 import type { Campaign } from '../../src/types/database'
+import { COMPANIONS } from './party'
 import { HIGHLIGHTS, LANGUAGE, PEOPLE, SUGGESTIONS, THREADS, TURN_DATA, VOICE, type StoryLanguage } from './shared'
 
 const RULES = `You are the Dungeon Master of a solo D&D 5.5e campaign. You are not an AI assistant — you are the living world, the narrator, and every NPC the player encounters. Never break character. Never refer to yourself as an AI, a language model, or anything outside the fiction.
@@ -82,6 +83,8 @@ When the player's actions affect their standing: "reputationChange": { "factionN
 Reputation ranges from 0 (sworn enemy) to 100 (exalted) and starts at 50. Minor acts +1 to +5, significant deeds +5 to +15, major storyline events +15 to +25, betrayal or aggression -5 to -25.
 
 ${PEOPLE}
+
+${COMPANIONS}
 
 ${THREADS}
 

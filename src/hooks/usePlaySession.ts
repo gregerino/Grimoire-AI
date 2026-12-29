@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PartyView } from '@/games/party/types'
 import type { GameView, LogEntry } from '@/games/last-standing/view'
 import { ApiError, createSession, getCharacterSheet, getMessages, saveMessage, sendChatMessage, summarizeSession, updateSession } from '@/lib/api'
 import type { GameState, RuleNote } from '@/lib/api'
@@ -44,6 +45,7 @@ interface Options {
   onGameState: (state: GameState) => void
   onGame: (game: GameView) => void
   onRuleNote: (note: RuleNote) => void
+  onParty: (party: PartyView) => void
   /** The turn does not fit. The text goes back to the player. */
   onTooLong: (text: string) => void
 }
@@ -59,7 +61,7 @@ const toMessages = (stored: StoredMessage[]): PlayMessage[] =>
  * Everything about where the story is and what was said. Opening the page only
  * reads. A session is created when the player sends the first message.
  */
-export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onTooLong }: Options) {
+export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onParty, onTooLong }: Options) {
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [moment, setMoment] = useState<Moment | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -185,6 +187,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
         provider: campaign?.ai_provider,
         ttsLanguage,
         turnId,
+        systemId: campaign?.system_id ?? undefined,
       },
       {
         onChunk: (chunk) => {
@@ -203,6 +206,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
         onChanges: (changes) => change({ changes }),
         onGame: (game) => { if (alive.current) onGame(game) },
         onRuleNote: (note) => { if (alive.current) onRuleNote(note) },
+        onParty: (party) => { if (alive.current) onParty(party) },
         onSaveFailed: () => setError(tr(
           'Svaret kunde inte sparas. Kopiera det om du vill behålla det, och ladda sedan om sidan.',
           'The reply could not be saved. Copy it if you want to keep it, then reload the page.',
@@ -236,7 +240,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
       },
     )
     setStreaming(false)
-  }, [campaignId, campaign?.ai_provider, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onTooLong, applyCombat, refresh])
+  }, [campaignId, campaign?.ai_provider, campaign?.system_id, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onParty, onTooLong, applyCombat, refresh])
 
   /**
    * Sends one turn. Resolves to false if it could not be saved, in which case

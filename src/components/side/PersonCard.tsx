@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpRight, ClipboardCheck, Heart, ImageIcon, Loader2, Pencil, Skull, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowUpRight, ClipboardCheck, Heart, Loader2, Pencil, Skull, Sparkles, Trash2, Users } from 'lucide-react'
 import { NpcInteractionHistory } from '@/components/campaign/NpcInteractionHistory'
 import { LinkedNotes } from '@/components/journal/LinkedNotes'
 import { nameLink } from '@/components/journal/NoteCard'
@@ -7,15 +7,20 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Lightbox } from '@/components/ui/Lightbox'
 import { useJournal } from '@/hooks/useJournal'
-import { aiUpdateNpc, generateNpcPortrait, getMessages } from '@/lib/api'
+import { usePartyTools } from '@/hooks/useParty'
+import { aiUpdateNpc, getMessages } from '@/lib/api'
 import { say, toFantasyError } from '@/lib/errors'
 import { useTr } from '@/lib/i18n'
 import { dispositionLabel, questStatusLabel } from '@/lib/labels'
+import { askToJoin } from '@/lib/party'
 import { aliasesOf, memoriesByPerson, placeOf } from '@/lib/people'
+import { sameScene } from '@/lib/places'
 import { supabase } from '@/lib/supabase'
 import type { Npc, NpcInteractionLog } from '@/types/database'
+import { CompanionPart, Suggested } from './party'
 import { Face, MoreMenu, PlaceLink, SmallFold } from './parts'
-import { DISPOSITION_DOT, inputClass, textLink } from './styles'
+import { PortraitButton, PortraitStatus } from './Portrait'
+import { DISPOSITION_DOT, inputClass, mainButton, textLink } from './styles'
 
 interface Props {
   npc: Npc
@@ -35,11 +40,12 @@ const toFields = (npc: Npc) => Object.fromEntries(FIELDS.map((f) => [f, npc[f] ?
 /** One person: who they are, what the player has noted, and what has been said. */
 export function PersonCard({ npc, logs, whole = false, onGone, onLeave, onOpenChapter }: Props) {
   const tr = useTr()
-  const { npcs, quests, places, nav, npcTable } = useJournal()
+  const { npcs, quests, places, nav, npcTable, campaign } = useJournal()
+  const party = usePartyTools()
   const [mode, setMode] = useState<'edit' | 'ai' | null>(null)
   const [form, setForm] = useState(() => toFields(npc))
   const [context, setContext] = useState('')
-  const [busy, setBusy] = useState<'ai' | 'picture' | 'talk' | null>(null)
+  const [busy, setBusy] = useState<'ai' | 'talk' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [enlarged, setEnlarged] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -72,18 +78,15 @@ export function PersonCard({ npc, logs, whole = false, onGone, onLeave, onOpenCh
     setMode(null)
     changed()
   })
-  /** Pictures cost money, so one is only made when the player asks for it. */
-  const draw = () => run('picture', async () => {
-    const { url } = await generateNpcPortrait(npc.id)
-    if (url) changed()
-    else setError(tr('Bilden kunde inte skapas.', 'The picture could not be created.'))
-  })
-
   const aliases = aliasesOf(npc, npcs)
   const ids = [npc.id, ...aliases.map((a) => a.id)]
   const memories = memoriesByPerson(logs, npcs).get(npc.id) ?? []
   const [latest, ...earlier] = memories
   const place = placeOf(npc, places)
+  const member = party?.view?.members.find((m) => m.npcId === npc.id)
+  const here = campaign?.current_location_id
+  // Known, alive, not already along, and in the scene: only then can they be asked.
+  const canAsk = !!party?.view?.rules && npc.is_alive !== false && (!member?.role || member.presence === 'left') && !!here && !!place && sameScene(place.id, here, places)
   const theirs = quests.filter((q) => q.source_npc_id && ids.includes(q.source_npc_id))
   const leave = (open: () => void) => () => { onLeave?.(); open() }
 
@@ -112,7 +115,6 @@ export function PersonCard({ npc, logs, whole = false, onGone, onLeave, onOpenCh
               {whole && <span className="flex-1" />}
               <MoreMenu label={`${tr('Fler åtgärder', 'More actions')}: ${npc.name}`} items={[
                 { icon: Pencil, label: tr('Ändra', 'Edit'), onSelect: () => { setForm(toFields(npc)); setMode('edit') } },
-                { icon: ImageIcon, label: npc.portrait_url ? tr('Skapa ny bild', 'Create a new picture') : tr('Skapa bild', 'Create picture'), onSelect: () => void draw(), disabled: !!busy },
                 { icon: npc.is_alive ? Skull : Heart, label: npc.is_alive ? tr('Markera som död', 'Mark as dead') : tr('Markera som levande', 'Mark as alive'), onSelect: () => void update({ is_alive: !npc.is_alive }) },
                 { icon: Sparkles, label: tr('Uppdatera med AI', 'Update with AI'), onSelect: () => setMode('ai') },
                 { icon: Trash2, label: tr('Ta bort', 'Delete'), onSelect: () => setDeleting(true), danger: true },
@@ -125,23 +127,33 @@ export function PersonCard({ npc, logs, whole = false, onGone, onLeave, onOpenCh
               {place ? <PlaceLink name={place.name} onOpen={leave(() => nav.openTarget('location', place.id))} /> : npc.location && <span className="text-lg text-parchment-dark [overflow-wrap:anywhere]">{npc.location}</span>}
             </div>
             {(npc.race || npc.occupation) && <p className="text-base text-stone">{[npc.race, npc.occupation].filter(Boolean).join(' · ')}</p>}
-            {busy === 'picture' && <p role="status" className="flex items-center gap-2 text-base text-stone"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{tr('Skapar bild', 'Creating picture')}</p>}
+            {!npc.portrait_url && <p className="text-base text-stone">{tr('Saknar porträtt', 'No portrait')}</p>}
           </div>
         </div>
+        <div className="mt-4"><PortraitButton npc={npc} wide={!npc.portrait_url} /><PortraitStatus npc={npc} /></div>
         {aliases.map((alias) => (
           <p key={alias.id} className="mt-2 text-base text-stone">
             {tr('Även känd som', 'Also known as')} {alias.name}.{' '}
             <button onClick={() => void update({ merged_into: null, distinct_from: [...(alias.distinct_from ?? []), npc.id] }, alias.id)} className="min-h-8 rounded-sm text-gold underline underline-offset-4 focus-ring">{tr('Dela upp igen', 'Separate again')}</button>
           </p>
         ))}
-        {npc.description && mode !== 'edit' && <p className="mt-3 whitespace-pre-line text-lg leading-snug text-parchment [overflow-wrap:anywhere]">{npc.description}</p>}
+        {npc.description && mode !== 'edit' && (
+          <section aria-label={tr('Spelledarens beskrivning', 'The game master’s description')} className="mt-4 border-t border-navy pt-4">
+            <h3 className="side-heading">{tr('Spelledarens beskrivning', 'The game master’s description')}</h3>
+            <p className="mt-1 whitespace-pre-line text-lg leading-snug text-parchment [overflow-wrap:anywhere]">{npc.description}</p>
+          </section>
+        )}
       </div>
+
+      {canAsk && <button onClick={() => party!.suggest(askToJoin(npc.name))} className={mainButton}><Users className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />{tr('Fråga om sällskap', 'Ask for company')}</button>}
+      <CompanionPart npc={npc} />
+      {party && <Suggested party={party} />}
 
       {error && <p role="alert" className="text-base text-blood-light">{error}</p>}
 
       {mode === 'edit' && (
         <form className="space-y-3 border-t border-navy pt-4" onSubmit={(e) => { e.preventDefault(); void update(form).then((saved) => saved && setMode(null)) }}>
-          <p className="text-base text-stone">{tr('Fälten läses av AI:n bara när du väljer Uppdatera med AI eller skapar en bild. Mina anteckningar läses inte då heller.', 'The AI reads these fields only when you choose Update with AI or create a picture. My notes are not read then either.')}</p>
+          <p className="text-base text-stone">{tr('Fälten läses av AI:n bara när du väljer Uppdatera med AI. När du skapar en bild används beskrivningen om berättelsen inte har någon egen. Mina anteckningar läses aldrig.', 'The AI reads these fields only when you choose Update with AI. When you create a picture the description is used if the story has none of its own. My notes are never read.')}</p>
           {FIELDS.map((field) => (
             <label key={field} className="block space-y-1 text-base text-stone">
               <span>{labels[field]}</span>

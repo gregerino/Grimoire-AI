@@ -46,6 +46,10 @@ const DEFAULTS: Record<string, () => Row> = {
   }),
   inventory_items: () => ({ description: null, quantity: 1, category: 'other', is_equipped: false, weight: 0, value_gp: 0, value_sp: 0, value_cp: 0, rarity: 'common', properties: {}, sort_order: 0 }),
   campaign_currency: () => ({ gp: 0, sp: 0, cp: 0 }),
+  party_states: () => ({ version: 1, profile_version: 1 }),
+  party_events: () => ({ secret: null }),
+  npc_appearances: () => ({ message_id: null }),
+  npc_image_jobs: () => ({ status: 'running', expected_url: null, appearance_id: null, url: null }),
   campaign_memories: () => ({ session_id: null, category: 'plot', importance: 'medium', source: 'ai' }),
 }
 
@@ -66,6 +70,7 @@ const GAME_TABLES = ['game_states', 'ai_usage', 'ai_settings']
 const JOURNAL_COLUMNS: Record<string, string[]> = { messages: ['changes'] }
 const JOURNAL_TABLES = ['journal_entries', 'journal_state']
 const IMAGE_TABLES = ['character_images']
+const PARTY_TABLES = ['party_states', 'party_events', 'npc_appearances', 'npc_image_jobs', 'rpc/save_party_turn']
 /** ON DELETE SET NULL, for the links the journal must survive losing. */
 const SET_NULL: Record<string, [table: string, column: string][]> = {
   messages: [['journal_entries', 'message_id']],
@@ -75,7 +80,7 @@ const SET_NULL: Record<string, [table: string, column: string][]> = {
   quests: [['journal_state', 'followed_id']],
 }
 /** Row level security without a policy: only the server may read these. */
-const HIDDEN = ['story_threads', 'game_states', 'journal_entries', 'journal_state']
+const HIDDEN = ['story_threads', 'game_states', 'journal_entries', 'journal_state', 'party_states', 'party_events', 'npc_appearances', 'npc_image_jobs']
 
 export class PostgrestEmulator {
   tables: Tables = {}
@@ -89,6 +94,8 @@ export class PostgrestEmulator {
   journalMigrated = true
   /** Set false to behave like a database that has not run migration 021. */
   imagesMigrated = true
+  /** Set false to behave like a database that has not run migration 022. */
+  partyMigrated = true
   /** Tables that refuse writes, for testing what happens when saving fails. */
   broken: string[] = []
   private clock = Date.now()
@@ -125,6 +132,8 @@ export class PostgrestEmulator {
     const json = (status: number, body: unknown) =>
       new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
+    if (!this.partyMigrated && PARTY_TABLES.includes(table)) return json(404, { code: table.startsWith('rpc/') ? 'PGRST202' : 'PGRST205', message: `Could not find '${table}'` })
+    if (table === 'rpc/save_party_turn') return this.saveParty(JSON.parse(req.body ?? '{}'), json)
     if (table.startsWith('rpc/')) return json(200, [])
     if ((!this.migrated && NEW_TABLES.includes(table)) || (!this.gamesMigrated && GAME_TABLES.includes(table)) || (!this.journalMigrated && JOURNAL_TABLES.includes(table)) || (!this.imagesMigrated && IMAGE_TABLES.includes(table))) return json(404, { code: 'PGRST205', message: `Could not find the table '${table}'` })
 
@@ -168,6 +177,10 @@ export class PostgrestEmulator {
       if (table === 'journal_entries' && !conflict && incoming.some((r) => all.some((e) => e.id === r.id))) {
         return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "journal_entries_pkey"' })
       }
+      // The unique index idx_npc_image_jobs_one, and the primary key.
+      if (table === 'npc_image_jobs' && incoming.some((r) => all.some((j) => j.id === r.id || (j.npc_id === r.npc_id && j.status === 'running')))) {
+        return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "idx_npc_image_jobs_one"' })
+      }
       const saved = incoming.map((row) => {
         const existing = conflict && all.find((r) => conflict.every((c) => r[c] === row[c]))
         if (existing) return Object.assign(existing, row)
@@ -193,6 +206,39 @@ export class PostgrestEmulator {
       return wantsRows ? reply(targets) : json(204, null)
     }
     return json(405, { message: 'Method not supported' })
+  }
+
+  /** The function save_party_turn: everything is checked before anything is written. */
+  private saveParty(p: { p_campaign_id: string; p_party: Row; p_events?: Row[]; p_game?: Row | null; p_player_hp?: number | null; p_items?: { id?: string; name?: string; delta: number }[] }, json: (status: number, body: unknown) => Response): Response {
+    if (this.broken.includes('party_states')) return json(500, { code: 'XX000', message: 'simulated failure' })
+    const own = (table: string) => (this.tables[table] ??= []).filter((r) => r.campaign_id === p.p_campaign_id)
+    const stale = (what: string) => json(409, { code: 'PT409', message: `stale ${what}` })
+    const [party] = own('party_states')
+    if (p.p_party.version === 0 ? party : party?.version !== p.p_party.version) return stale('party')
+    const [game] = own('game_states')
+    if (p.p_game && game?.version !== p.p_game.version) return stale('game')
+    const items = p.p_items ?? []
+    if (items.some((i) => i.id && !own('inventory_items').some((x) => x.id === i.id && (x.quantity as number) + i.delta >= 0))) return stale('item')
+    const events = p.p_events ?? []
+    if (events.some((e) => own('party_events').some((x) => x.id === e.id))) return json(409, { code: '23505', message: 'duplicate key value violates unique constraint "party_events_pkey"' })
+
+    this.writes.push({ method: 'RPC', table: 'party_states' })
+    const version = (p.p_party.version as number) + 1
+    if (party) Object.assign(party, { data: p.p_party.data, version })
+    else this.tables.party_states.push(this.complete('party_states', { ...p.p_party, campaign_id: p.p_campaign_id, version }))
+    if (p.p_game) Object.assign(game, { data: p.p_game.data, pending: p.p_game.pending ?? null, log: p.p_game.log, version: (game.version as number) + 1 })
+    if (p.p_player_hp != null) {
+      for (const c of this.tables.campaigns ?? []) if (c.id === p.p_campaign_id) c.current_hp = p.p_player_hp
+      for (const s of own('character_sheets')) { const hp = (s.data as { hp?: { current?: number } }).hp; if (hp && 'current' in hp) hp.current = p.p_player_hp }
+    }
+    for (const i of items) {
+      const mine = i.id && this.tables.inventory_items.find((x) => x.id === i.id)
+      if (!mine) { this.tables.inventory_items.push(this.complete('inventory_items', { campaign_id: p.p_campaign_id, name: i.name, quantity: i.delta })); continue }
+      mine.quantity = (mine.quantity as number) + i.delta
+      if (mine.quantity === 0) this.tables.inventory_items = this.tables.inventory_items.filter((x) => x !== mine)
+    }
+    for (const e of events) this.tables.party_events.push(this.complete('party_events', { ...e, campaign_id: p.p_campaign_id, rules: p.p_party.rules }))
+    return json(200, version)
   }
 
   private filter(params: URLSearchParams): (row: Row) => boolean {

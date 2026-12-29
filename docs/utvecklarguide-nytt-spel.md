@@ -21,6 +21,8 @@ Skapa `server/games/<id>.ts` med ett `ServerGame` ([types.ts](../server/games/ty
 
 Skriv regelmotorn som ren kod utan databas och AI. Då kan den testas mot bokens tabeller.
 
+Följeslagare har egna regler per spel. Skapa en `PartyEngine` i `server/games/party/<id>.ts` ([types.ts](../server/games/party/types.ts)) och koppla den i [party.ts](../server/services/party.ts). Utan en sådan går gruppen att läsa, men inget slås åt den.
+
 ## 3. Webbläsaren
 
 Lägg till spelet i `UI` i [ui.ts](../src/games/ui.ts): formulär för karaktären, vad som saknas, sammanfattning och ett exempel på premiss. Ett spel med regelmotor har även `play` med statusrad, väntande slag och paneler.

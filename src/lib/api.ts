@@ -1,5 +1,6 @@
 import type { Action, RollInput } from '@/games/last-standing/engine'
 import type { GameView, LogEntry } from '@/games/last-standing/view'
+import type { PartyRules, PartyView, PublicEvent } from '@/games/party/types'
 import type { Bilingual } from '@/games/types'
 import type { AiLevel, AiSettings } from '@/lib/ai-levels'
 import type { Change, EntryInput, JournalEntry, JournalState, SearchHit, TurnChanges } from '@/lib/journal'
@@ -434,19 +435,27 @@ export function levelUpSidekick(sidekickId: string, level: number) {
 
 // --- Image Generation ---
 
-export async function generateNpcPortrait(
-  npcId: string,
-  sessionId?: string | null,
-): Promise<{ url: string | null; reason?: string }> {
-  return jsonFetch(`${API_BASE}/image/npc/${npcId}`, {
-    method: 'POST',
-    body: JSON.stringify({ session_id: sessionId }),
-  })
-}
+export interface PortraitJob { id: string; npc_id: string; status: 'running' | 'ready' | 'accepted' | 'rejected' | 'failed' | 'stale'; url: string | null }
+export interface Passage { messageId: string; index: number; text: string }
+export const getPortraitJob = (npcId: string): Promise<{ job: PortraitJob | null }> => jsonFetch(`${API_BASE}/image/npc/${npcId}`)
+export const getPassages = (npcId: string): Promise<{ passages: Passage[] }> => jsonFetch(`${API_BASE}/image/npc/${npcId}/passages`)
+/** Costs money. Answers when the picture is there, or at once if one is already being made. */
+export const drawPortrait = (npcId: string, jobId: string, passage?: Pick<Passage, 'messageId' | 'index'>): Promise<{ job: PortraitJob | null; reason?: string }> =>
+  jsonFetch(`${API_BASE}/image/npc/${npcId}`, { method: 'POST', body: JSON.stringify({ job_id: jobId, ...(passage && { passage }) }) })
+export const answerPortrait = (npcId: string, jobId: string, answer: 'accept' | 'reject'): Promise<{ job: PortraitJob }> =>
+  jsonFetch(`${API_BASE}/image/npc/${npcId}/${answer}`, { method: 'POST', body: JSON.stringify({ job_id: jobId }) })
+
+// --- The group ---
+
+export const getParty = (campaignId: string): Promise<{ party: PartyView }> => jsonFetch(`${API_BASE}/party/${campaignId}`)
+export const getPartyHistory = (campaignId: string, npcId: string | null): Promise<{ events: PublicEvent[] }> =>
+  jsonFetch(`${API_BASE}/party/${campaignId}/history${npcId ? `?npc=${npcId}` : ''}`)
+export const choosePartyRules = (campaignId: string, rules: PartyRules, systemId: string): Promise<{ party: PartyView }> =>
+  jsonFetch(`${API_BASE}/party/${campaignId}/rules`, { method: 'POST', body: JSON.stringify({ rules, system_id: systemId }) })
 
 export async function generateImage(
   campaignId: string,
-  type: 'npc_portrait' | 'location',
+  type: 'location',
   data: Record<string, unknown>,
   sessionId?: string | null,
 ): Promise<{ url: string | null; reason?: string }> {
@@ -591,6 +600,8 @@ export interface ChatRequest {
   ttsLanguage?: string
   /** The same for every attempt at one turn, so it is answered only once. */
   turnId?: string
+  /** The game this page is showing. The server refuses a turn meant for another. */
+  systemId?: string
 }
 
 export interface ChatHandlers {
@@ -601,6 +612,7 @@ export interface ChatHandlers {
   onMechanics?: (entries: LogEntry[]) => void
   onGame?: (game: GameView) => void
   onRuleNote?: (note: RuleNote) => void
+  onParty?: (party: PartyView) => void
   /** The reply is stored, under this id. */
   onSaved?: (messageId: string) => void
   /** What the turn changed, from saved data. */
@@ -625,6 +637,7 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
         ...(request.provider && { provider: request.provider }),
         ...(request.ttsLanguage && { ttsLanguage: request.ttsLanguage }),
         ...(request.turnId && { turn_id: request.turnId }),
+        ...(request.systemId && { system_id: request.systemId }),
       }),
     })
     if (!res.ok) {
@@ -649,7 +662,7 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
           handlers.onDone()
           return
         }
-        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string; mechanics?: LogEntry[]; game?: GameView; ruleNote?: RuleNote; saved?: { id: string }; changes?: Change[] }
+        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string; mechanics?: LogEntry[]; game?: GameView; ruleNote?: RuleNote; party?: PartyView; saved?: { id: string }; changes?: Change[] }
         try {
           event = JSON.parse(data)
         } catch {
@@ -665,6 +678,7 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
         if (event.mechanics) handlers.onMechanics?.(event.mechanics)
         if (event.game) handlers.onGame?.(event.game)
         if (event.ruleNote) handlers.onRuleNote?.(event.ruleNote)
+        if (event.party) handlers.onParty?.(event.party)
       }
     }
     throw new Error('The reply was cut off')
