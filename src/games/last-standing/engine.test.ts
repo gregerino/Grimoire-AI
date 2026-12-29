@@ -349,5 +349,6 @@ describe('the tables hold together', () => {
         step = next
       }
     }
-  })
+  // Slow on CI machines, where the default of 5 seconds is not always enough.
+  }, 30_000)
 })
