@@ -7,6 +7,7 @@ import { MemoryTab } from '@/components/campaign/tabs/MemoryTab'
 import { SidekickTab } from '@/components/campaign/tabs/SidekickTab'
 import { CharacterImage } from '@/components/character/CharacterImage'
 import { CharacterPanel } from '@/components/character/CharacterPanel'
+import { DiceLayer } from '@/components/dice/DiceLayer'
 import { GameStatePanel } from '@/components/chat/GameStatePanel'
 import { CombatTracker } from '@/components/combat/CombatTracker'
 import { JournalToast } from '@/components/journal/JournalToast'
@@ -33,6 +34,7 @@ import { gameUi } from '@/games/ui'
 import { useAudio } from '@/hooks/useAudio'
 import type { GameView } from '@/games/last-standing/view'
 import { PartyContext, useAllies, useParty, type PartyTools } from '@/hooks/useParty'
+import { useHeld } from '@/hooks/useHeld'
 import { useDraft } from '@/hooks/useDraft'
 import { shouldTell, useGame, whatHappened } from '@/hooks/useGame'
 import { usePlaySession } from '@/hooks/usePlaySession'
@@ -52,12 +54,13 @@ import { close, closedSide, openHome, openTab, push, SIDE_BY_SIDE, topOf, type S
 import { readLocal, writeLocal } from '@/lib/local'
 import { chapterNumber } from '@/lib/now'
 import { clearMark } from '@/lib/passage'
-import { detectPendingRoll, diceDisplay } from '@/lib/narrative'
+import { detectPendingRoll, detectRollTarget, diceDisplay } from '@/lib/narrative'
 import { cleanForSpeech } from '@/lib/speech-text'
 import { rememberedTheme, themeOf, usePageTheme } from '@/lib/theme'
 import { useAuthStore } from '@/stores/authStore'
 import type { AmbientType, MusicMood, SfxType } from '@/stores/audioStore'
 import { useCombatStore } from '@/stores/combatStore'
+import { isHeld, newCast, useDiceHeld, useDiceStore, whenSettled, type Cast } from '@/stores/diceStore'
 import { useSpeechStore } from '@/stores/speechStore'
 
 const MODEL_ADMIN = 'marcus.hultberg@live.se'
@@ -72,6 +75,9 @@ export function PlayPage() {
 
 /** Tabs that look the same in every game. */
 const SHARED_TABS = { game: 1, audio: 1, memory: 1, library: 1 }
+
+/** The dice of each game, the most common first. */
+const DICE = { rules: [10, 12, 6, 8, 20], dnd: [20, 8, 6, 4, 10, 12] }
 
 interface TabMemory { tabs: Partial<Record<AreaId, string>> }
 /** The areas that share the side panel. */
@@ -104,6 +110,11 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const [reading] = useState(() => readLocal<{ session: string; position: ReadingPosition } | null>(userId, `${campaignId}:reading`, null))
   const [input, setInput] = useDraft(`${campaignId}:say`)
   const [rollInput, setRollInput] = useDraft(`${campaignId}:roll`)
+  /** The number the app rolled last, kept out of sight until the die lies still. */
+  const [thrown, setThrown] = useState<string | null>(null)
+  const held = useDiceHeld()
+  const stage = useRef<HTMLDivElement>(null)
+  const floor = useRef<HTMLDivElement>(null)
   const [loot, setLoot] = useState<Pick<GameState, 'lootFound' | 'currencyFound'> | null>(null)
   const [combatNotice, setCombatNotice] = useState(false)
   const opener = useRef<HTMLElement | null>(null)
@@ -134,6 +145,8 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
 
   const speakSoFar = useCallback((chunk: string) => {
     if (!speechEnabled || !autoRead) return
+    // The voice waits for the dice, like the text.
+    if (isHeld(useDiceStore.getState())) { unspoken.current += chunk; return }
     // Split at sentence and paragraph ends so the voice can start early.
     const parts = (unspoken.current + chunk).split(/(?<=[.!?])\s+(?=[A-ZÅÄÖ"'])|(?<=\n\n)/)
     unspoken.current = parts.pop() ?? ''
@@ -143,11 +156,13 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     }
   }, [speechEnabled, autoRead, enqueueSentence])
 
-  const speakRest = useCallback(() => {
+  const speakRest = useCallback(async () => {
+    await whenSettled()
+    if (useDiceStore.getState().campaignId !== campaignId) return
     const text = cleanForSpeech(unspoken.current)
     unspoken.current = ''
     if (text) enqueueSentence(text)
-  }, [enqueueSentence])
+  }, [enqueueSentence, campaignId])
 
   const speakNow = (text: string) => {
     stop()
@@ -155,7 +170,9 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   }
 
   // --- What a reply changes on screen ---
-  const onGameState = useCallback((state: GameState) => {
+  const onGameState = useCallback(async (state: GameState) => {
+    await whenSettled()
+    if (useDiceStore.getState().campaignId !== campaignId) return
     if (state.combatStart) {
       setCombatNotice(true)
       // Beside the story only. On a phone the panel would cover it.
@@ -166,16 +183,19 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     for (const sfx of state.audio?.sfx ?? []) playSfx(sfx as SfxType)
     if (state.levelUp) playSfx('level_up' as SfxType)
     if (state.lootFound?.length || state.currencyFound) setLoot({ lootFound: state.lootFound, currencyFound: state.currencyFound })
-  }, [playAmbient, playMusic, playSfx])
+  }, [campaignId, playAmbient, playMusic, playSfx])
 
   const play = usePlaySession({
-    campaignId, ttsLanguage, onStoryChunk: speakSoFar, onStoryDone: speakRest, onGameState,
+    campaignId, ttsLanguage, onStoryChunk: speakSoFar, onStoryDone: useCallback(() => void speakRest(), [speakRest]), onGameState: useCallback((state: GameState) => void onGameState(state), [onGameState]),
     onGame: useCallback((next: GameView) => receiveGame.current(next), []),
     onRuleNote: useCallback((note: RuleNote) => receiveNote.current(note), []),
     onParty: useCallback((next: PartyTools['view'] & object) => receiveParty.current(next), []),
+    onThrows: useCallback((casts: Cast[]) => { useDiceStore.getState().present(campaignId, casts) }, [campaignId]),
     onTooLong: useCallback((text: string) => setInput((now) => now || text), [setInput]),
   })
-  const { campaign, moment, messages, streaming } = play
+  const { campaign, moment, streaming } = play
+  const messages = useHeld(play.messages, held)
+  const suggestions = useHeld(play.suggestions, held)
   const gameInfo = campaign ? gameOrNull(campaign) : null
   useEffect(() => { narratorVoice.current = gameInfo?.narrator.voiceId ?? null }, [gameInfo])
   const unknownGame = !!campaign && !gameInfo
@@ -183,14 +203,15 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const ui = gameInfo ? gameUi(gameInfo.id).play : undefined
   const areas = areasOf(ui)
   const rules = useGame(campaignId, hasFeature(gameInfo, 'rule-engine'), play.waitingForLateReply)
-  const { game } = rules
+  const game = useHeld(rules.game, held)
   useEffect(() => {
     receiveGame.current = rules.receive
     receiveNote.current = rules.note
   }, [rules.receive, rules.note])
 
   // --- The group ---
-  const group = useParty(campaignId, gameInfo?.id ?? null, `${play.waitingForLateReply}:${game?.version ?? 0}`)
+  const group = useParty(campaignId, gameInfo?.id ?? null, `${play.waitingForLateReply}:${rules.game?.version ?? 0}`)
+  const partyView = useHeld(group.view, held)
   useEffect(() => { receiveParty.current = group.receive }, [group.receive])
   /** The words put in the field last. */
   const [suggested, setSuggested] = useState<string | null>(null)
@@ -221,9 +242,25 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
     if (await send(text)) setInput((now) => (now.trim() === text ? '' : now))
   }
 
+  const rolling = held && thrown !== null && rollInput === thrown
+  const rollDie = () => {
+    if (held) return
+    const value = Math.floor(Math.random() * 20) + 1
+    const reply = messages[messages.length - 1]
+    const request = reply?.role === 'assistant' ? detectPendingRoll(reply.content) : null
+    const target = request && detectRollTarget(reply.content)
+    const title = request && (target === null ? request : `${request} · DC ${target}`)
+    const shown = useDiceStore.getState().present(campaignId, [newCast('d20', {
+      title: title ? [title, title] : ['Tärningsslag', 'Dice roll'], dice: [{ sides: 20, value, counts: true }], bonus: [], total: value, success: null, crit: null,
+    })])
+    // Saved in the draft at once: a reload in the middle keeps the same roll.
+    setThrown(shown ? String(value) : null)
+    setRollInput(String(value))
+  }
+
   const sendRoll = async () => {
     const text = rollInput.trim()
-    if (!text || streaming) return
+    if (!text || streaming || rolling) return
     const result = Number(text)
     const isResult = Number.isInteger(result) && result >= 1 && result <= 30
     const sent = isResult ? await send(diceDisplay(result)) : await send(text, `[Skill Check Request] ${text}`)
@@ -231,21 +268,21 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   }
 
   // --- Games with saved rolls ---
-  const tell = (from = game) => {
+  const tell = (from = rules.game) => {
     // A turn that is saved but unanswered is continued, not sent once more.
-    if (messages[messages.length - 1]?.role === 'user') void play.retry()
+    if (play.messages[play.messages.length - 1]?.role === 'user') void play.retry()
     else if (from) void send([...new Set(whatHappened(from).map((title) => tr(...title)))].join('. '))
   }
   const afterStep = async (step: Promise<GameView | null>) => {
-    const before = game
+    const before = rules.game
     const after = await step
     if (before && after && shouldTell(before, after)) tell(after)
   }
   const playProps = game && {
     game,
-    busy: rules.busy || streaming || play.ending,
+    busy: rules.busy || streaming || play.ending || held,
     act: (action: Parameters<typeof rules.act>[0]) => void afterStep(rules.act(action)),
-    roll: (input: Parameters<typeof rules.roll>[0]) => { playSfx('dice_roll'); void afterStep(rules.roll(input)) },
+    roll: (input: Parameters<typeof rules.roll>[0]) => void afterStep(rules.roll(input)),
     leave: () => void rules.leave(),
     tell: () => tell(),
   }
@@ -364,9 +401,9 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
   const canReturn = side.stacks[side.tab].length > 1 || topOf(side).query !== ''
 
   const personNames = useMemo(() => new Map(journal.npcs.map((n) => [n.id, n.name])), [journal.npcs])
-  useAllies(group.view, personNames, useCallback((text: Bilingual) => tr(...text), [tr]))
+  useAllies(partyView, personNames, useCallback((text: Bilingual) => tr(...text), [tr]))
   const party: PartyTools = {
-    view: group.view, status: group.status, load: group.load, choose: group.choose,
+    view: partyView, status: group.status, load: group.load, choose: group.choose,
     suggest, suggested: suggested && input.includes(suggested) ? suggested : null,
     takeBack: () => { if (suggested) setInput((now) => takeBack(now, suggested)); setSuggested(null) },
     toField: () => {
@@ -459,9 +496,9 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
       {ui && game && <Suspense fallback={null}><ui.Status game={game} onOpen={(focus) => openPanel({ area: 'character', tab: 'survivor', focus })} /></Suspense>}
 
       <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
-        <AreaNav areas={areas} unseen={journal.unseen.reduce((n, t) => n + t.changes.length, 0)} inCombat={ui ? !!game?.survivor.encounter : inCombat} active={side.open ? AREA_OF[side.tab] : panel?.area ?? null} needsCare={!!group.view?.members.some((m) => m.presence === 'here' && m.needsCare)} onSelect={toggleArea} />
+        <AreaNav areas={areas} unseen={journal.unseen.reduce((n, t) => n + t.changes.length, 0)} inCombat={ui ? !!game?.survivor.encounter : inCombat} active={side.open ? AREA_OF[side.tab] : panel?.area ?? null} needsCare={!!partyView?.members.some((m) => m.presence === 'here' && m.needsCare)} onSelect={toggleArea} />
 
-        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <main ref={stage} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           {opened && <SourceBar result={opened.result} onBack={backToScene} onPanel={!side.open && canReturn ? () => openSide((s) => openTab(s, s.tab)) : undefined} />}
           {chapter && campaign && (
             <ChapterReader
@@ -524,6 +561,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                   <SceneIntro campaign={campaign} moment={moment} disabled={streaming} onBegin={begin} onReadDiary={openChapter} />
                 )}
 
+                <div ref={floor} aria-hidden="true" />
                 {combatNotice && <CombatStartNotice onDone={() => setCombatNotice(false)} onOpen={() => openPanel(firstTab(areas, 'combat'))} />}
 
                 {loot && (
@@ -555,7 +593,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                     manualRoll={!ui}
                     rollRequest={ui && game && ui.canRequestCheck(game) ? (close) => (
                       <Suspense fallback={null}>
-                        <ui.CheckRequest busy={rules.busy || streaming || play.ending} ask={(text) => void send(text).then((sent) => { if (sent) close() })} />
+                        <ui.CheckRequest busy={rules.busy || streaming || play.ending || held} ask={(text) => void send(text).then((sent) => { if (sent) close() })} />
                       </Suspense>
                     ) : undefined}
                     input={input}
@@ -564,8 +602,10 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                     rollInput={rollInput}
                     onRollInputChange={setRollInput}
                     onRollSend={() => void sendRoll()}
+                    onRollDie={rollDie}
+                    rolling={rolling}
                     pendingRoll={pendingRoll}
-                    suggestions={play.suggestions}
+                    suggestions={suggestions}
                     streaming={streaming || play.ending}
                     sttLang={sttLang}
                     onSttTranscript={(text) => setInput((now) => (now.trim() ? `${now.trimEnd()} ${text}` : text))}
@@ -617,6 +657,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
       </div>
       <SelectionMenu latestMessageId={latestReply} />
       <JournalToast />
+      {gameInfo && <DiceLayer campaignId={campaignId} userId={userId} theme={gameInfo.theme} kinds={ui ? DICE.rules : DICE.dnd} top={stage} floor={floor} />}
     </div>
     </PartyContext>
     </JournalContext>

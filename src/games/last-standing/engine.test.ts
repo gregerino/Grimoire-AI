@@ -36,6 +36,34 @@ class Play {
   get enemy() { return this.s.encounter!.enemies[0] }
 }
 
+describe('the dice a player sees', () => {
+  const check = (more: object = {}) => {
+    const p = new Play(make())
+    p.take(gmCheck(p.s, { skill: 'instinct', difficulty: 'normal', reason: 'SECRET' }, []))
+    Object.assign(p.step.roll!, more)
+    return p
+  }
+  it('are the ones that were rolled, with the bonuses and the outcome of the engine, and no target', () => {
+    const p = check()
+    const sides = p.step.roll!.dice[0]
+    const { outcome } = p.roll([7]).step
+    expect(outcome!.cast).toMatchObject({ dice: [{ sides, value: 7, counts: true }], total: outcome!.total, success: outcome!.success, crit: outcome!.crit })
+    expect(7 + outcome!.cast!.bonus.reduce((n, b) => n + b.value, 0)).toBe(outcome!.total)
+    expect(JSON.stringify(outcome!.cast)).not.toMatch(/SECRET|target|difficulty/)
+  })
+  it.each([['high', [3, 8], [false, true]], ['low', [3, 8], [true, false]], ['high', [5, 5], [true, false]]] as const)('with two dice, %s of %j marks the one the rules chose', (keep, naturals, counts) => {
+    const p = check()
+    const die = p.step.roll!.dice[0]
+    Object.assign(p.step.roll!, { keep, dice: [die, die] })
+    const { cast, natural } = p.roll([...naturals]).step.outcome!
+    expect(cast!.dice.map((d) => d.counts)).toEqual(counts)
+    expect(cast!.dice.find((d) => d.counts)!.value).toBe(natural)
+  })
+  it('are not thrown for dice the player rolled at the table', () => {
+    expect(check().roll([7], [], { own: true }).step.outcome!.cast).toBeUndefined()
+  })
+})
+
 describe('things picked up', () => {
   const add = (p: Play, item: string, count?: number) => p.do({ type: 'add', item, count })
   it('keeps an unknown thing as one backpack line, which can be left again', () => {

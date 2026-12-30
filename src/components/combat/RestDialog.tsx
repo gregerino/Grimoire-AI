@@ -3,6 +3,7 @@ import { Moon, Sun, Dices, X } from 'lucide-react'
 import { performRest } from '@/lib/api'
 import { CLASS_HIT_DICE } from '@/types/combat'
 import { useTr } from '@/lib/i18n'
+import { newCast, useDiceStore, whenSettled } from '@/stores/diceStore'
 
 interface CharacterData {
   class: string
@@ -55,6 +56,17 @@ export function RestDialog({ campaignId, character, onClose, onComplete }: Props
         restType,
         restType === 'short' ? hitDiceCount : undefined,
       )
+      const dice = res.dice as { sides: number; rolls: number[]; bonus: number } | undefined
+      if (dice?.rolls.length) {
+        const bonus = dice.bonus * dice.rolls.length
+        // Each die heals at least 1, so the bonus is only told when it was used in full.
+        const whole = dice.rolls.reduce((a, b) => a + b, 0) + bonus === res.hpHealed
+        useDiceStore.getState().present(campaignId, [newCast('rest', {
+          title: ['Kort vila', 'Short rest'], dice: dice.rolls.map((value) => ({ sides: dice.sides, value, counts: true })),
+          bonus: whole && bonus ? [{ label: ['Fysik', 'Constitution'], value: bonus }] : [], total: res.hpHealed, success: null, crit: null,
+        })])
+        await whenSettled()
+      }
       setResult({ hpHealed: res.hpHealed, hitDiceRemaining: res.hitDiceRemaining })
       setTimeout(() => {
         onComplete()

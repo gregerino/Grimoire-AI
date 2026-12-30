@@ -111,6 +111,9 @@ chatRoutes.post('/', async (req: Request, res: Response) => {
 
     begin()
     if (party) {
+      // The dice come before anything that shows how it went. Only what the player may read has any.
+      const throws = party.events.flatMap((e) => e.facts.flatMap((f) => f.throws ?? []).map((t, i) => ({ ...t, id: `${e.id}:${i}` })))
+      if (throws.length > 0) send({ throws })
       if (party.damage.length > 0 || party.healing.length > 0) send({ gameState: { combatDamage: party.damage, combatHealing: party.healing } })
       if (engine && state) send({ game: engine.view(campaign, state) })
     }

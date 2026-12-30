@@ -11,6 +11,7 @@ import { loadMoment } from '@/lib/moments'
 import { cleanNarrative, toModelMessage } from '@/lib/narrative'
 import { supabase } from '@/lib/supabase'
 import { useCombatStore } from '@/stores/combatStore'
+import { newCast, useDiceStore, type Cast } from '@/stores/diceStore'
 import { useInventoryStore } from '@/stores/inventoryStore'
 import { useTimeStore } from '@/stores/timeStore'
 import type { AiProvider, Campaign, Session } from '@/types/database'
@@ -46,6 +47,7 @@ interface Options {
   onGame: (game: GameView) => void
   onRuleNote: (note: RuleNote) => void
   onParty: (party: PartyView) => void
+  onThrows: (casts: Cast[]) => void
   /** The turn does not fit. The text goes back to the player. */
   onTooLong: (text: string) => void
 }
@@ -61,7 +63,7 @@ const toMessages = (stored: StoredMessage[]): PlayMessage[] =>
  * Everything about where the story is and what was said. Opening the page only
  * reads. A session is created when the player sends the first message.
  */
-export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onParty, onTooLong }: Options) {
+export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onParty, onThrows, onTooLong }: Options) {
   const [campaign, setCampaign] = useState<Campaign | null>(null)
   const [moment, setMoment] = useState<Moment | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -150,9 +152,18 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
         name?: string; hp?: { current: number; max: number }; ac?: number; stats?: Record<string, number>; activeConditions?: Condition[]
       } | null
       const dexMod = Math.floor(((sheet?.stats?.DEX ?? 10) - 10) / 2)
+      let initiative = state.combatStart.playerInitiative
+      if (initiative === undefined || initiative === null) {
+        const rolled = Math.floor(Math.random() * 20) + 1
+        initiative = sheet ? rolled + dexMod : 10
+        if (sheet) useDiceStore.getState().present(campaignId, [newCast('initiative', {
+          title: ['Initiativ', 'Initiative'], dice: [{ sides: 20, value: rolled, counts: true }], bonus: dexMod ? [{ label: ['Smidighet', 'Dexterity'], value: dexMod }] : [],
+          total: initiative, success: null, crit: null, auto: true,
+        })])
+      }
       combat.startCombat(state.combatStart.enemies, {
         name: sheet?.name || campaign?.character_name || tr('Du', 'You'),
-        initiative: state.combatStart.playerInitiative ?? (sheet ? Math.floor(Math.random() * 20) + 1 + dexMod : 10),
+        initiative,
         hp: { current: sheet?.hp?.current ?? campaign?.current_hp ?? 20, max: sheet?.hp?.max ?? campaign?.max_hp ?? 20 },
         ac: sheet?.ac ?? 10,
         conditions: sheet?.activeConditions ?? [],
@@ -206,6 +217,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
         onChanges: (changes) => change({ changes }),
         onGame: (game) => { if (alive.current) onGame(game) },
         onRuleNote: (note) => { if (alive.current) onRuleNote(note) },
+        onThrows: (casts) => { if (alive.current) onThrows(casts) },
         onParty: (party) => { if (alive.current) onParty(party) },
         onSaveFailed: () => setError(tr(
           'Svaret kunde inte sparas. Kopiera det om du vill behålla det, och ladda sedan om sidan.',
@@ -240,7 +252,7 @@ export function usePlaySession({ campaignId, ttsLanguage, onStoryChunk, onStoryD
       },
     )
     setStreaming(false)
-  }, [campaignId, campaign?.ai_provider, campaign?.system_id, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onParty, onTooLong, applyCombat, refresh])
+  }, [campaignId, campaign?.ai_provider, campaign?.system_id, ttsLanguage, onStoryChunk, onStoryDone, onGameState, onGame, onRuleNote, onParty, onThrows, onTooLong, applyCombat, refresh])
 
   /**
    * Sends one turn. Resolves to false if it could not be saved, in which case

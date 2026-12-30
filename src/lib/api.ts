@@ -4,6 +4,7 @@ import type { PartyRules, PartyView, PublicEvent } from '@/games/party/types'
 import type { Bilingual } from '@/games/types'
 import type { AiLevel, AiSettings } from '@/lib/ai-levels'
 import type { Change, EntryInput, JournalEntry, JournalState, SearchHit, TurnChanges } from '@/lib/journal'
+import type { Cast } from '@/stores/diceStore'
 import type { BookKind, Campaign, PlayerThread } from '@/types/database'
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api'
@@ -613,6 +614,8 @@ export interface ChatHandlers {
   onGame?: (game: GameView) => void
   onRuleNote?: (note: RuleNote) => void
   onParty?: (party: PartyView) => void
+  /** Finished rolls to show, before anything that tells how they went. */
+  onThrows?: (casts: Cast[]) => void
   /** The reply is stored, under this id. */
   onSaved?: (messageId: string) => void
   /** What the turn changed, from saved data. */
@@ -662,13 +665,14 @@ export async function sendChatMessage(request: ChatRequest, handlers: ChatHandle
           handlers.onDone()
           return
         }
-        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string; mechanics?: LogEntry[]; game?: GameView; ruleNote?: RuleNote; party?: PartyView; saved?: { id: string }; changes?: Change[] }
+        let event: { content?: string; gameState?: GameState; suggestions?: string[]; saveFailed?: boolean; error?: string; mechanics?: LogEntry[]; game?: GameView; ruleNote?: RuleNote; party?: PartyView; throws?: Cast[]; saved?: { id: string }; changes?: Change[] }
         try {
           event = JSON.parse(data)
         } catch {
           continue
         }
         if (event.error) throw new Error(event.error)
+        if (event.throws) handlers.onThrows?.(event.throws)
         if (event.content) handlers.onChunk(event.content)
         if (event.suggestions) handlers.onSuggestions(event.suggestions)
         if (event.saved) handlers.onSaved?.(event.saved.id)

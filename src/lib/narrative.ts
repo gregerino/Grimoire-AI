@@ -79,6 +79,18 @@ export function detectPendingRoll(lastReply: string | null | undefined): string 
   return match ? `${match[1]} ${match[2]}` : null
 }
 
+/** The number to reach, when the same request says it. Null when the player has not been told. */
+export function detectRollTarget(lastReply: string | null | undefined): number | null {
+  if (!lastReply) return null
+  const text = toPlainText(lastReply)
+  const request = text.match(ROLL_REQUEST)
+  if (!request) return null
+  const inside = request[0].match(/DC\s*(\d+)/)
+  const after = text.slice(request.index! + request[0].length).match(/^[^.!?\n]{0,30}?\bDC\s*(\d+)/)
+  const dc = inside ?? after
+  return dc ? Number(dc[1]) : null
+}
+
 const DICE_DISPLAY = /^🎲\s*(\d{1,2})$/u
 
 export function diceDisplay(result: number): string {

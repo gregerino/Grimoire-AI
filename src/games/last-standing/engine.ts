@@ -1,6 +1,7 @@
 // The rules of Last Standing as pure functions. No database, no network and
 // no model: the same state, action and dice always give the same result.
 // Page numbers are the printed ones in the core book.
+import { sideRoll, type Throw } from '../dice'
 import type { Bilingual } from '../types'
 import {
   AMMO, ARMOR_BLOCKS, BACKPACK_LINES, BITE_ON, BITE_PLACES, BITE_TIME, BOOST_DC, CRAFT_NAMES, ENEMY, GEAR_INFO, GROUNDED_SCAVENGE_DC, GUN, LOOT, MAGAZINE, MATERIAL_NAMES, MATERIALS, MAX_THROWABLES,
@@ -17,7 +18,7 @@ export type Rng = (sides: number) => number
 export const randomDie: Rng = (sides) => Math.floor(Math.random() * sides) + 1
 
 /** One line of the explanation the player can open. */
-export interface Fact { text: Bilingual; page: number | null; calc?: string }
+export interface Fact { text: Bilingual; page: number | null; calc?: string; /** The dice in `calc`, to be shown. */ throws?: Throw[] }
 
 type Purpose =
   | { t: 'check'; skill: SkillId; dc: number; reason: string }
@@ -46,14 +47,14 @@ export interface Roll {
   previous?: number[]
   rolled?: number[]
 }
-export interface RollInput { naturals?: number[]; choice?: 'double' | 'max'; inspiration?: boolean; decision?: 'keep' | 'resilience' | 'fury' | 'precision' }
+export interface RollInput { naturals?: number[]; choice?: 'double' | 'max'; inspiration?: boolean; decision?: 'keep' | 'resilience' | 'fury' | 'precision'; /** The player rolled at the table. Nothing is thrown on the screen. */ own?: boolean }
 export interface Step {
   state: Survivor
   roll: Roll | null
   facts: Fact[]
   /** Rerolls the player may use before the result counts. */
   rerolls?: ('resilience' | 'fury' | 'precision')[]
-  outcome?: { natural: number | null; naturals: number[]; total: number; success: boolean | null; crit: 'success' | 'failure' | null }
+  outcome?: { natural: number | null; naturals: number[]; total: number; success: boolean | null; crit: 'success' | 'failure' | null; /** Only when the app rolled the dice just now. */ cast?: Throw }
   /** The story should now be told. */
   narrate: boolean
 }
@@ -82,6 +83,9 @@ export const diceLabel = (dice: number[]): string =>
   [...new Set(dice)].map((d) => `${dice.filter((x) => x === d).length}D${d}`).join(' + ')
 export const signed = (n: number) => (n < 0 ? ` − ${-n}` : ` + ${n}`)
 
+const BITE: Bilingual = ['Bett', 'Bite']
+const FIND: Bilingual = ['Fynd', 'Find']
+
 // ── The engine ─────────────────────────────────────────────
 export class Turn {
   s: Survivor
@@ -89,13 +93,15 @@ export class Turn {
   rules: string[]
   facts: Fact[] = []
   roll: Roll | null = null
+  /** What the result of a roll adds to its dice, for the player to see. */
+  sum: { parts: BonusPart[]; total?: number; math?: string } = { parts: [] }
   constructor(state: Survivor, rules: string[], rng: Rng) {
     this.s = structuredClone(state)
     this.rules = rules
     this.rng = rng
   }
   on(rule: string) { return this.rules.includes(rule) }
-  say(sv: string, en: string, page: number | null, calc?: string) { this.facts.push({ text: [sv, en], page, ...(calc && { calc }) }) }
+  say(sv: string, en: string, page: number | null, calc?: string, throws?: Throw[]) { this.facts.push({ text: [sv, en], page, ...(calc && { calc }), ...(throws && { throws }) }) }
 
   // ── Building rolls ───────────────────────────────────────
   ask(skill: SkillId, title: Bilingual, purpose: Purpose, opts: { tags?: string[]; edge?: number; parts?: BonusPart[]; page?: number } = {}) {
@@ -185,16 +191,16 @@ export class Turn {
   bite(by: EnemyType) {
     const s = this.s
     const d6 = this.rng(6)
-    if (d6 > BITE_ON[by.id]) return this.say('Du blev inte biten.', 'You were not bitten.', 85, `T6 = ${d6}`)
+    if (d6 > BITE_ON[by.id]) return this.say('Du blev inte biten.', 'You were not bitten.', 85, `T6 = ${d6}`, sideRoll(BITE, [[6, d6]]))
     if (s.immune) return this.say('Du blev biten, men du är immun.', 'You were bitten, but you are immune.', 85)
     const d10 = this.rng(10)
     const spot = BITE_PLACES[d10 - 1]
     if (!spot.tier) {
       s.immune = true
-      return this.say('Du blev biten. Ingenting händer. Du är immun.', 'You were bitten. Nothing happens. You are immune.', 85, `T10 = ${d10}`)
+      return this.say('Du blev biten. Ingenting händer. Du är immun.', 'You were bitten. Nothing happens. You are immune.', 85, `T10 = ${d10}`, sideRoll(BITE, [[6, d6], [10, d10]]))
     }
     if (!s.infection || s.infection.tier > spot.tier) s.infection = { tier: spot.tier, place: spot.place, day: s.day }
-    this.say(`Du är biten i ${spot.place[0]}. Infektionen tar över inom ${BITE_TIME[spot.tier][0]}.`, `You are bitten in the ${spot.place[1]}. The infection takes over within ${BITE_TIME[spot.tier][1]}.`, 85, `T6 = ${d6}, T10 = ${d10}`)
+    this.say(`Du är biten i ${spot.place[0]}. Infektionen tar över inom ${BITE_TIME[spot.tier][0]}.`, `You are bitten in the ${spot.place[1]}. The infection takes over within ${BITE_TIME[spot.tier][1]}.`, 85, `T6 = ${d6}, T10 = ${d10}`, sideRoll(BITE, [[6, d6], [10, d10]]))
   }
 
   die() {
@@ -214,34 +220,35 @@ export class Turn {
     const roll = this.rng(8)
     const result = (range === 'melee' ? MELEE_CHART : RANGED_CHART)[roll - 1]
     const calc = `T8 = ${roll}`
+    const shown = sideRoll(['Allvarlig skada', 'Serious wound'], [[8, roll]])
     const blocks = ARMOR_BLOCKS[range]
     if ((s.worn.includes('bodyArmor') && (blocks.bodyArmor as number[]).includes(roll)) || (s.worn.includes('helmet') && (blocks.helmet as number[]).includes(roll))) {
-      return this.say('Skyddet räddar dig från en allvarlig skada.', 'Your protection saves you from a serious wound.', 111, calc)
+      return this.say('Skyddet räddar dig från en allvarlig skada.', 'Your protection saves you from a serious wound.', 111, calc, shown)
     }
     if (!result.startsWith('!')) {
       if (!s.wounds.includes(result)) s.wounds.push(result)
       const { name } = WOUNDS[result]
-      return this.say(`Allvarlig skada: ${name[0]}.`, `Serious wound: ${name[1]}.`, 84, calc)
+      return this.say(`Allvarlig skada: ${name[0]}.`, `Serious wound: ${name[1]}.`, 84, calc, shown)
     }
     const [kind, dice] = result.slice(1).split(':')
     if (kind === 'damage') {
       const extra = rollSum(this.rng, dice)
-      this.say(`Ytterligare ${extra} skada.`, `Another ${extra} damage.`, 84, calc)
+      this.say(`Ytterligare ${extra} skada.`, `Another ${extra} damage.`, 84, calc, shown)
       this.loseHealth(extra, null)
     } else if (kind === 'drop') {
       s.active = 'unarmed'
-      this.say('Handen krossas och du tappar vapnet.', 'Your hand is smashed and you drop the weapon.', 84, calc)
+      this.say('Handen krossas och du tappar vapnet.', 'Your hand is smashed and you drop the weapon.', 84, calc, shown)
     } else if (kind === 'breakWeapon') {
       s.guns = s.guns.filter((g) => g.uid !== s.active)
       if (s.active !== 'unarmed') s.melee = s.melee.filter((m) => m.uid !== s.active)
       s.active = 'unarmed'
-      this.say('Kulan förstör vapnet du håller i.', 'The bullet breaks the weapon in your hands.', 84, calc)
+      this.say('Kulan förstör vapnet du håller i.', 'The bullet breaks the weapon in your hands.', 84, calc, shown)
     } else if (kind === 'stun') {
       if (s.encounter) this.e.used.push('stunned')
-      this.say('Hjärnskakning: du missar nästa runda.', 'Concussion: you miss the next round.', 84, calc)
+      this.say('Hjärnskakning: du missar nästa runda.', 'Concussion: you miss the next round.', 84, calc, shown)
     } else {
       this.leave()
-      this.say('Träff i huvudet: du är medvetslös tills striden är över.', 'Headshot: you are unconscious until the encounter ends.', 84, calc)
+      this.say('Träff i huvudet: du är medvetslös tills striden är över.', 'Headshot: you are unconscious until the encounter ends.', 84, calc, shown)
     }
   }
 
@@ -402,7 +409,7 @@ export class Turn {
     }
     if (this.s.wounds.includes('bleeding')) {
       const lost = this.rng(6)
-      this.say(`Du blöder och förlorar ${lost} hälsa.`, `You bleed and lose ${lost} health.`, 84, `T6 = ${lost}`)
+      this.say(`Du blöder och förlorar ${lost} hälsa.`, `You bleed and lose ${lost} health.`, 84, `T6 = ${lost}`, sideRoll(['Blödning', 'Bleeding'], [[6, lost]]))
       this.loseHealth(lost, null)
     }
     if (!this.s.encounter) return
@@ -441,14 +448,14 @@ export class Turn {
       const got = entry.amounts[d - 1] * (crow >= 1 ? 2 : 1)
       s[entry.kind] += got
       const name: Bilingual = entry.kind === 'parts' ? ['delar', 'parts'] : ['piller', 'pills']
-      return this.say(`Du hittar ${got} ${name[0]}.`, `You find ${got} ${name[1]}.`, page, `T${entry.amounts.length} = ${d}`)
+      return this.say(`Du hittar ${got} ${name[0]}.`, `You find ${got} ${name[1]}.`, page, `T${entry.amounts.length} = ${d}`, sideRoll(FIND, [[entry.amounts.length, d]]))
     }
     if (entry.kind === 'ammo') {
       const d = this.rng(entry.options.length)
       const { ammo, count } = entry.options[d - 1]
       const got = (count === 'magazine' ? MAGAZINE[ammo]! : count) + more
       s.ammo[ammo] += got
-      return this.say(`Du hittar ammunition: ${got} × ${ammo}.`, `You find ammunition: ${got} × ${ammo}.`, page, `T${entry.options.length} = ${d}`)
+      return this.say(`Du hittar ammunition: ${got} × ${ammo}.`, `You find ammunition: ${got} × ${ammo}.`, page, `T${entry.options.length} = ${d}`, sideRoll(FIND, [[entry.options.length, d]]))
     }
     if (entry.kind === 'item') return this.give(entry.id, 1 + more, page)
     const d = this.rng(entry.options.length)
@@ -575,8 +582,8 @@ export class Turn {
         const calc = `T${grounded ? 8 : 6} = ${d}`
         const page = grounded ? 36 : 105
         const ammo = type.weapon && GUN.get(type.weapon)?.ammo
-        const get = (what: 'parts' | 'pills', sides: number) => { const n = this.rng(sides); s[what] += n; this.say(`${type.name} har ${n} ${what === 'parts' ? 'delar' : 'piller'}.`, `${type.name} carries ${n} ${what}.`, page, `${calc}, T${sides} = ${n}`) }
-        if (d === 2 && ammo) { const n = this.rng(4); s.ammo[ammo] += n; this.say(`${type.name} har ${n} × ${ammo}.`, `${type.name} carries ${n} × ${ammo}.`, page, `${calc}, T4 = ${n}`) }
+        const get = (what: 'parts' | 'pills', sides: number) => { const n = this.rng(sides); s[what] += n; this.say(`${type.name} har ${n} ${what === 'parts' ? 'delar' : 'piller'}.`, `${type.name} carries ${n} ${what}.`, page, `${calc}, T${sides} = ${n}`, sideRoll(FIND, [[grounded ? 8 : 6, d], [sides, n]])) }
+        if (d === 2 && ammo) { const n = this.rng(4); s.ammo[ammo] += n; this.say(`${type.name} har ${n} × ${ammo}.`, `${type.name} carries ${n} × ${ammo}.`, page, `${calc}, T4 = ${n}`, sideRoll(FIND, [[grounded ? 8 : 6, d], [4, n]])) }
         else if (d === 4) get(grounded ? 'pills' : 'parts', grounded ? 4 : 10)
         else if (grounded && d === 5) get('parts', 6)
         else if (d === 6 && !grounded) get('pills', 10)
@@ -1127,6 +1134,7 @@ export class Turn {
         if (crit === 'failure') { this.say('Förbandet hjälper inte.', 'The treatment does not help.', 83, calc); return false }
         const base = [10, 20, 35, 50][perk(s, 'medic')]
         const healed = (base + total) * (crit === 'success' ? 2 : 1)
+        this.sum = { parts: [{ label: ['Förband', 'First aid'], value: base }], total: healed, ...(crit === 'success' && { math: `(${total} + ${base}) × 2 = ${healed}` }) }
         const before = s.health
         s.health = Math.min(maxHealth(s), s.health + healed)
         const cured = s.wounds.filter((w) => WOUNDS[w].cure.kit)
@@ -1147,6 +1155,7 @@ export class Turn {
       case 'boost': {
         const both = total + p.ally
         const ok = both >= p.dc
+        this.sum = { parts: [{ label: ['Partner', 'Partner'], value: p.ally }], total: both }
         this.say(ok ? 'Tillsammans når ni upp.' : 'Ni når inte upp.', ok ? 'Together you reach it.' : 'You do not reach it.', 80, `${calc}, partner ${p.ally}: ${both}`)
         return ok
       }
@@ -1200,6 +1209,7 @@ export class Turn {
         const gun = s.guns.find((g) => g.uid === p.weapon)
         const melee = s.melee.find((m) => m.uid === p.weapon)
         const math = `${dice.join(' + ')}${p.doubled ? ` (+ ${sum(dice.slice(0, p.doubled))})` : ''}${p.flat ? ` + ${p.flat}` : ''}${times !== 1 ? ` × ${String(times).replace('.', ',')}` : ''} = ${Math.floor(damage)}`
+        this.sum = { parts: p.flat ? [{ label: ['Bonus', 'Bonus'], value: p.flat }] : [], total: Math.floor(damage), ...((p.doubled || times !== 1) && { math }) }
         const page = gun ? GUN.get(gun.id)!.page : melee ? MELEE_BY_ID.get(melee.id)!.page : 56
         if (gun?.id === 'flamethrower') target.ignited = gunStats(gun).ignite
         this.strike(target, Math.floor(damage), gun ? gunStats(gun).ap : melee ? MELEE_BY_ID.get(melee.id)!.ap : null, math, page)
@@ -1242,6 +1252,8 @@ export class Turn {
       }
       case 'blastDamage': {
         const dice = choice === 'max' ? roll.dice : naturals
+        // What each target takes can differ. The player sees the dice, and the double of a critical throw.
+        if (p.crit && choice !== 'max') this.sum = { parts: [], total: sum(dice) * 2, math: `(${dice.join(' + ')}) × 2 = ${sum(dice) * 2}` }
         for (const id of p.targets) {
           const target = this.e.enemies.find((x) => x.uid === id && x.health > 0)
           if (!target) continue
@@ -1370,7 +1382,7 @@ export class Turn {
     // "Hazardous accuracy harms either the player or an ally", p. 83. Alone, it is the player.
     const damage = GUN.has(id) ? parseDice(GUN.get(id)!.damage)[0] : id === 'bottle' || id === 'brick' ? 4 : 6
     const lost = this.rng(damage)
-    this.say(`Skottet går fel och du skadas själv: ${lost}.`, `It goes wrong and you hurt yourself: ${lost}.`, 83, `T${damage} = ${lost}`)
+    this.say(`Skottet går fel och du skadas själv: ${lost}.`, `It goes wrong and you hurt yourself: ${lost}.`, 83, `T${damage} = ${lost}`, sideRoll(['Skada på dig själv', 'Damage to yourself'], [[damage, lost]]))
     this.loseHealth(lost, null)
   }
 }
@@ -1443,6 +1455,21 @@ export function resolveRoll(state: Survivor, saved: Roll, input: RollInput, rule
   const crit = isCheck ? (main === roll.dice[0] ? 'success' : main === 1 ? 'failure' : null) : null
   const calc = `${roll.keep === 'sum' ? main : `${roll.keep === 'high' ? 'max' : 'min'}(${used[0]}, ${used[1]})`}${extra.map((x) => ` + ${x}`).join('')}${roll.bonus.map((b) => signed(b.value)).join('')} = ${total}`
 
+  // The player sees every die that was compared, and which one the rules chose.
+  const thrown = !roll.rolled && !input.own && !(roll.critChoice && input.choice === 'max')
+  const castOf = (success: boolean | null, more: Turn['sum']): { cast?: Throw } => {
+    if (!thrown) return {}
+    const pair = roll.keep !== 'sum'
+    const shown = (values: number[], chosen: boolean, earlier: boolean) => {
+      const at = pair && values[1] === read(values).main && values[0] !== values[1] ? 1 : 0
+      return values.map((value, i) => ({ sides: roll.dice[i], value, counts: chosen && (!pair || i > 1 || i === at), ...(earlier && { earlier }) }))
+    }
+    return { cast: {
+      title: roll.title, dice: [...shown(naturals, used === naturals, false), ...(roll.previous ? shown(roll.previous, used !== naturals, true) : [])],
+      bonus: [...roll.bonus, ...more.parts], total: more.total ?? total, ...(more.math && { math: more.math }), success, crit,
+    } }
+  }
+
   // Offer a reroll before a failure counts.
   if (!input.decision && roll.skill && crit !== 'success') {
     const trial = new Turn(s, rules, () => 1)
@@ -1450,11 +1477,11 @@ export function resolveRoll(state: Survivor, saved: Roll, input: RollInput, rule
     const options = ok ? [] : rerollOptions(s, roll)
     if (options.length > 0) {
       roll.rolled = used
-      return { state: s, roll, facts: [{ text: ['Slaget misslyckas. Du kan slå om.', 'The roll fails. You may reroll.'], page: 33, calc }], rerolls: options, narrate: false, outcome: { natural: main, naturals: used, total, success: false, crit } }
+      return { state: s, roll, facts: [{ text: ['Slaget misslyckas. Du kan slå om.', 'The roll fails. You may reroll.'], page: 33, calc }], rerolls: options, narrate: false, outcome: { natural: main, naturals: used, total, success: false, crit, ...castOf(false, { parts: [] }) } }
     }
   }
   const success = turn.resolve(roll, total, crit, input.choice, naturals, calc)
-  return finish(turn, true, { natural: isCheck ? main : null, naturals: used, total, success: isCheck ? success : null, crit })
+  return finish(turn, true, { natural: isCheck ? main : null, naturals: used, total, success: isCheck ? success : null, crit, ...castOf(isCheck ? success : null, turn.sum) })
 }
 
 export function rerollOptions(s: Survivor, roll: Roll): ('resilience' | 'fury' | 'precision')[] {

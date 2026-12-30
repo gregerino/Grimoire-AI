@@ -93,12 +93,14 @@ characterRoutes.patch('/:campaignId/rest', async (req: Request, res: Response): 
     const hd = charData.hitDice as { current: number; max: number }
 
     let hpHealed = 0
+    const rolls: number[] = []
 
     if (type === 'short') {
       const diceToUse = Math.min(hitDiceUsed, hd.current)
       for (let i = 0; i < diceToUse; i++) {
-        const roll = Math.max(1, Math.floor(Math.random() * hitDieSize) + 1 + conMod)
-        hpHealed += roll
+        const natural = Math.floor(Math.random() * hitDieSize) + 1
+        rolls.push(natural)
+        hpHealed += Math.max(1, natural + conMod)
       }
       hp.current = Math.min(hp.max, hp.current + hpHealed)
       hd.current -= diceToUse
@@ -136,6 +138,8 @@ characterRoutes.patch('/:campaignId/rest', async (req: Request, res: Response): 
       success: true,
       type,
       hpHealed,
+      // Each hit die as it fell, for the player to see.
+      dice: { sides: hitDieSize, rolls, bonus: conMod },
       newHp: hp.current,
       hitDiceRemaining: hd.current,
     })

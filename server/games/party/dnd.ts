@@ -1,5 +1,5 @@
 import {
-  ABILITIES, able, addItem, companionAct, endFight, foeAttack, harm, influence, look, modifier, parseDice, passTime, rest, SKILLS, skillId, stabilizeBy, startFight, startTurn,
+  ABILITIES, able, addItem, amount, HEALING, companionAct, endFight, foeAttack, harm, influence, look, modifier, parseDice, passTime, rest, SKILLS, skillId, stabilizeBy, startFight, startTurn,
   type Adventurer, type DndAction, type Edge, type Outcome, type Scene, type Spell,
 } from '../../../src/games/dnd/companion'
 import { isHere } from '../../../src/games/party/membership'
@@ -120,13 +120,15 @@ function byPlayer(run: Run, { do: what, target, raw }: Act) {
     const dice = diceText(raw.dice)
     const person = run.sc.people[target]
     if (!dice || !person || person.dead) return
-    const rolled = parseDice(dice).map(ctx.rng)
-    const total = Math.max(0, rolled.reduce((a, b) => a + b, 0) + whole(raw.flat, 0, 15, 0))
+    const sides = parseDice(dice)
+    const rolled = sides.map(ctx.rng)
+    const flat = whole(raw.flat, 0, 15, 0)
+    const total = Math.max(0, rolled.reduce((a, b) => a + b, 0) + flat)
     const sc = structuredClone(run.sc)
     const p = sc.people[target]
     p.hp = Math.min(p.maxHp, p.hp + total)
     if (p.hp > 0 && p.zero) { p.zero = null; p.conditions = p.conditions.filter((c) => c !== 'unconscious') }
-    run.take({ scene: sc, events: [{ kind: 'heal', actor: null, target, title: [`${p.name} får vård`, `${p.name} is healed`], success: true, facts: [{ text: [`${p.name} får tillbaka ${p.hp - person.hp} HP.`, `${p.name} regains ${p.hp - person.hp} HP.`], page: null, calc: `${rolled.join(' + ')} + ${total - rolled.reduce((a, b) => a + b, 0)} = ${total}` }] }] })
+    run.take({ scene: sc, events: [{ kind: 'heal', actor: null, target, title: [`${p.name} får vård`, `${p.name} is healed`], success: true, facts: [{ text: [`${p.name} får tillbaka ${p.hp - person.hp} HP.`, `${p.name} regains ${p.hp - person.hp} HP.`], page: null, calc: `${rolled.join(' + ')} + ${flat} = ${total}`, throws: amount(HEALING, sides, rolled, flat, total) }] }] })
   } else if (what === 'give') {
     if (!(reach(raw).feet <= 5)) throw new RuleError('Ni står för långt ifrån varandra.', 'They are too far apart.')
     const item = ctx.items.find((i) => i.name.toLowerCase() === words(raw.item, 80).toLowerCase())

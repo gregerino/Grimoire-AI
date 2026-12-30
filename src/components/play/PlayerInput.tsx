@@ -16,6 +16,10 @@ interface Props {
   rollInput: string
   onRollInputChange: (value: string) => void
   onRollSend: () => void
+  /** Rolls one d20 in the app. */
+  onRollDie: () => void
+  /** True while the die is in the air: the field waits with the number. */
+  rolling: boolean
   /** The check the DM is waiting for, if any. */
   pendingRoll: string | null
   suggestions: string[]
@@ -29,7 +33,7 @@ interface Props {
 const noop = () => {}
 
 export function PlayerInput({
-  manualRoll, rollRequest, input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, pendingRoll, suggestions, streaming, onNote, sttLang, onSttTranscript,
+  manualRoll, rollRequest, input, onInputChange, onSend, rollInput, onRollInputChange, onRollSend, onRollDie, rolling, pendingRoll, suggestions, streaming, onNote, sttLang, onSttTranscript,
 }: Props) {
   const tr = useTr()
   const field = useRef<HTMLTextAreaElement>(null)
@@ -103,16 +107,16 @@ export function PlayerInput({
             </label>
             <input
               id="roll"
-              value={rollInput}
+              value={rolling ? '' : rollInput}
               onChange={(e) => onRollInputChange(e.target.value)}
-              onKeyDown={sendOnEnter(onRollSend)}
-              placeholder={tr('Resultat 1–30', 'Result 1–30')}
+              onKeyDown={sendOnEnter(() => { if (!rolling) onRollSend() })}
+              placeholder={rolling ? tr('Tärningen rullar…', 'The die is rolling…') : tr('Resultat 1–30', 'Result 1–30')}
               className="min-w-0 flex-1 basis-28 rounded-md border border-navy bg-dark-navy px-3 py-1.5 text-base text-parchment placeholder-mist focus-ring"
             />
-            <Button size="sm" variant="ghost" onClick={() => onRollInputChange(String(Math.floor(Math.random() * 20) + 1))}>
+            <Button size="sm" variant="ghost" disabled={rolling} onClick={onRollDie}>
               {tr('Slå T20', 'Roll d20')}
             </Button>
-            <Button size="sm" variant="outline" onClick={onRollSend} disabled={!rollInput.trim() || streaming}>
+            <Button size="sm" variant="outline" onClick={onRollSend} disabled={!rollInput.trim() || streaming || rolling}>
               {tr('Skicka slaget', 'Send roll')}
             </Button>
           </div>

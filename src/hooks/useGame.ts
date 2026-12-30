@@ -4,6 +4,15 @@ import type { GameView } from '@/games/last-standing/view'
 import { ApiError, gameAct, gameLeave, gameRoll, getGame, type RuleNote } from '@/lib/api'
 import { toFantasyError } from '@/lib/errors'
 import { tr } from '@/lib/i18n'
+import { useDiceStore, type Cast } from '@/stores/diceStore'
+
+/** The rolls that are new since the last state this page had. Each one keeps the id it was saved under. */
+export function newCasts(before: GameView | null, after: GameView): Cast[] {
+  if (!before) return []
+  const known = new Set(before.log.map((e) => e.id))
+  return after.log.filter((e) => !known.has(e.id)).flatMap((e) =>
+    [...(e.outcome?.cast ? [e.outcome.cast] : []), ...e.facts.flatMap((f) => f.throws ?? [])].map((t, i) => ({ ...t, id: `${e.id}:${i}` })))
+}
 
 /** The saved state of a game whose rules the server calculates. */
 export function useGame(campaignId: string, enabled: boolean, reload: unknown) {
@@ -15,7 +24,17 @@ export function useGame(campaignId: string, enabled: boolean, reload: unknown) {
   const unsure = useRef<{ key: string; id: string } | null>(null)
 
   /** Answers can arrive in another order than they were sent. */
-  const receive = useCallback((next: GameView) => setGame((now) => (now && now.version > next.version ? now : next)), [])
+  const latest = useRef<GameView | null>(null)
+  const receive = useCallback((next: GameView) => {
+    if (latest.current && latest.current.version > next.version) return
+    latest.current = next
+    setGame(next)
+  }, [])
+  /** For answers to something the player just did. The dice go first, so that nothing else tells the result. */
+  const arrive = useCallback((next: GameView) => {
+    if (!latest.current || latest.current.version <= next.version) useDiceStore.getState().present(campaignId, newCasts(latest.current, next))
+    receive(next)
+  }, [campaignId, receive])
   const say = (sv: string, en: string) => setNotice({ text: [sv, en], page: null })
 
   const load = useCallback(async () => {
@@ -38,7 +57,7 @@ export function useGame(campaignId: string, enabled: boolean, reload: unknown) {
     try {
       const { game: next } = await send(id)
       unsure.current = null
-      receive(next)
+      arrive(next)
       return next
     } catch (err) {
       unsure.current = null
@@ -59,7 +78,7 @@ export function useGame(campaignId: string, enabled: boolean, reload: unknown) {
   }
 
   return {
-    game, busy, notice, receive, reload: load,
+    game, busy, notice, receive: arrive, reload: load,
     note: setNotice,
     dismiss: () => setNotice(null),
     act: (action: Action) => step('act', action, (actionId) => gameAct(campaignId, { actionId, expectedVersion: game!.version, action })),

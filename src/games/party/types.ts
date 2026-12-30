@@ -1,6 +1,7 @@
 // What companions have in common in every game: who they are to the group,
 // what was agreed and where they are. Their numbers belong to each game.
 // Shared by client and server: use relative imports only.
+import type { Throw } from '../dice'
 import type { Bilingual } from '../types'
 
 /** Which rules a companion's numbers follow. Saved with every event. */
@@ -42,7 +43,7 @@ export interface Member {
   agreements: Agreement[]
 }
 
-export interface PartyFact { text: Bilingual; page: number | null; calc?: string }
+export interface PartyFact { text: Bilingual; page: number | null; calc?: string; throws?: Throw[] }
 
 /** What is saved about one thing that happened, as the player may see it. */
 export interface PublicEvent {

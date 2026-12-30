@@ -111,6 +111,20 @@ describe('a turn in D&D', () => {
     expect(res.events.find((e) => e.mechanics)?.mechanics).toHaveLength(1)
     expect(events().filter((e) => e.kind === 'cast' || String(e.id).includes(':p'))).toHaveLength(1)
   })
+  it('sends the dice first, each under the id it was saved with', async () => {
+    const res = await say(DND, 'I am hurt.', [plan([heal]), story()])
+    const at = res.events.findIndex((e) => e.throws)
+    const casts = res.events[at].throws as { id: string; dice: { sides: number; value: number }[]; total: number }[]
+    expect(casts).toMatchObject([{ dice: [{ sides: 4, value: 3 }, { sides: 4, value: 3 }], total: 9 }])
+    expect(events().some((e) => casts[0].id.startsWith(`${e.id}:`))).toBe(true)
+    expect(at).toBeLessThan(res.events.findIndex((e) => e.content || e.gameState || e.mechanics))
+  })
+  it('sends no dice for someone whose numbers the player has not learned', async () => {
+    ;(row().data as { profiles: Record<string, { profile: Adventurer }> }).profiles[DOTTI].profile.known = false
+    const res = await say(DND, 'I am hurt.', [plan([heal]), story()])
+    expect(app.db.tables.campaigns[0].current_hp).toBe(29)
+    expect(res.events.some((e) => e.throws)).toBe(false)
+  })
   it('gives the same outcome when the story fails and the turn is sent again', async () => {
     const turn = { turn_id: newId() }
     app.replies.push(plan([heal]), { fail: 400 })
@@ -238,7 +252,7 @@ describe('in Last Standing', () => {
     const view = await app.call('GET', `/party/${LS}`)
     const res = await say(LS, 'Are you all right?', [plan([]), story()])
     const seen = view.text + res.text + app.requests.map((r) => r.system + r.messages.map((m) => m.content).join('')).join('')
-    expect(seen).not.toMatch(/armen|the arm\b|"bite"|"secrets"/)
+    expect(seen).not.toMatch(/armen|the arm\b|"bite"|"secrets"|"throws"/)
   })
   it('leaves a campaign with a person of the same name alone', async () => {
     app.db.tables.npcs.push(npc('ccccccc1-0000-4000-8000-000000000005', DND, 'Nora'))

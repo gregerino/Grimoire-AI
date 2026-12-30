@@ -80,7 +80,7 @@ const engine: ServerEngine = {
     const choice = input.choice === 'double' || input.choice === 'max' ? input.choice : undefined
     const step = resolveRoll(s, pending.roll, {
       // With maximum damage there is nothing to roll.
-      naturals: decision || (pending.roll.critChoice && choice === 'max') ? undefined : own ?? rollFor(pending.roll),
+      naturals: decision || (pending.roll.critChoice && choice === 'max') ? undefined : own ?? rollFor(pending.roll), own: own !== undefined,
       choice, inspiration: input.inspiration === true, decision,
     }, rulesOf(campaign))
     return { data: step.state, pending: wait(id, step), log: keep([...log, entry(id, pending.roll.title, step, s)]) }

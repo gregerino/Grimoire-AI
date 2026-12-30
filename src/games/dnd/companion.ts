@@ -3,6 +3,7 @@
 // Pure functions: a scene in, a new scene and what happened out.
 import { RuleError } from '../rule-error'
 import type { PartyFact } from '../party/types'
+import type { Throw } from '../dice'
 import type { Bilingual } from '../types'
 
 export type Rng = (sides: number) => number
@@ -98,8 +99,19 @@ function d20(rng: Rng, edge: Edge, bonus: number) {
   const dice = Array.from({ length: edge ? 2 : 1 }, () => rng(20))
   const natural = edge < 0 ? Math.min(...dice) : Math.max(...dice)
   const total = natural + bonus
-  return { natural, total, calc: `T20: ${edge ? `${edge > 0 ? 'max' : 'min'}(${dice.join(', ')})` : natural}${signed(bonus)} = ${total}` }
+  const at = dice.indexOf(natural)
+  /** For the player to see. The difficulty and an enemy's armor class are never among it. */
+  const throws = (title: Bilingual, success: boolean, crit: boolean | null = null): Throw[] => [{
+    title, dice: dice.map((value, i) => ({ sides: 20, value, counts: i === at })), bonus: bonus ? [{ label: ['Bonus', 'Bonus'], value: bonus }] : [], total, success, crit: crit ? 'success' : null, auto: true,
+  }]
+  return { natural, total, throws, calc: `T20: ${edge ? `${edge > 0 ? 'max' : 'min'}(${dice.join(', ')})` : natural}${signed(bonus)} = ${total}` }
 }
+/** Damage or healing. `math` when more is done to the sum than adding the bonus. */
+export const amount = (title: Bilingual, sides: number[], rolled: number[], bonus: number, total: number, math?: string): Throw[] => [{
+  title, dice: rolled.map((value, i) => ({ sides: sides[i], value, counts: true })), bonus: bonus ? [{ label: ['Bonus', 'Bonus'], value: bonus }] : [], total, ...(math && { math }), success: null, crit: null, auto: true,
+}]
+const DAMAGE: Bilingual = ['Skada', 'Damage']
+export const HEALING: Bilingual = ['Läkning', 'Healing']
 export const concentrationDc = (damage: number) => Math.min(30, Math.max(10, Math.floor(damage / 2)))
 
 class Play {
@@ -112,7 +124,8 @@ class Play {
     const person = (id: string | null) => (id && Object.hasOwn(this.sc.people, id) ? id : null)
     this.events.push({ kind, actor: person(actor), target: person(target), title, facts: [], success: null })
   }
-  say(sv: string, en: string, calc?: string) { this.events.at(-1)!.facts.push({ text: [sv, en], page: null, ...(calc && { calc }) }) }
+  say(sv: string, en: string, calc?: string, throws?: Throw[]) { this.events.at(-1)!.facts.push({ text: [sv, en], page: null, ...(calc && { calc }), ...(throws && { throws }) }) }
+  title() { return this.events.at(-1)!.title }
   result(ok: boolean) { this.events.at(-1)!.success = ok; return ok }
 
   person(id: string): Adventurer {
@@ -147,12 +160,13 @@ class Play {
     this.begin('death-save', id, null, [`${p.name} kämpar för livet`, `${p.name} fights for life`])
     const roll = this.rng(20)
     const calc = `T20 = ${roll}`
-    if (roll === 20) { this.wake(p, 1); this.say(`${p.name} vaknar med 1 HP.`, `${p.name} wakes with 1 HP.`, calc); return void this.result(true) }
+    const dice: Throw[] = [{ title: this.title(), dice: [{ sides: 20, value: roll, counts: true }], bonus: [], total: roll, success: roll >= 10, crit: null, auto: true }]
+    if (roll === 20) { this.wake(p, 1); this.say(`${p.name} vaknar med 1 HP.`, `${p.name} wakes with 1 HP.`, calc, dice); return void this.result(true) }
     if (roll >= 10) zero.successes++
     else this.fail(p, roll === 1 ? 2 : 1)
     this.result(roll >= 10)
-    if (p.dead) return this.say(`${p.name} dör.`, `${p.name} dies.`, calc)
-    this.say(`${zero.successes} lyckade och ${zero.failures} misslyckade dödsslag.`, `${zero.successes} successes and ${zero.failures} failures.`, calc)
+    if (p.dead) return this.say(`${p.name} dör.`, `${p.name} dies.`, calc, dice)
+    this.say(`${zero.successes} lyckade och ${zero.failures} misslyckade dödsslag.`, `${zero.successes} successes and ${zero.failures} failures.`, calc, dice)
     if (zero.successes >= 3) this.stable(p)
   }
   fail(p: Adventurer, count: number) {
@@ -207,7 +221,7 @@ class Play {
       if (!p.concentration) return
       const dc = concentrationDc(damage)
       const roll = d20(this.rng, 0, p.saves.con ?? modifier(p.abilities.con))
-      this.say(`Koncentration mot svårighet ${dc}.`, `Concentration against DC ${dc}.`, roll.calc)
+      this.say(`Koncentration mot svårighet ${dc}.`, `Concentration against DC ${dc}.`, roll.calc, roll.throws(['Koncentration', 'Concentration'], roll.total >= dc))
       if (roll.total < dc) this.stop(p, ['skada', 'damage'])
       return
     }
@@ -224,23 +238,23 @@ class Play {
     this.stop(p, ['medvetslöshet', 'unconsciousness'])
     this.say(`${p.name} är nere på 0 HP, medvetslös och döende.`, `${p.name} is at 0 HP, unconscious and dying.`)
   }
-  heal(id: string, amount: number, calc: string) {
+  heal(id: string, amount: number, calc: string, throws?: Throw[]) {
     if (id === 'player') {
       const p = this.sc.player
       const before = p.hp
       p.hp = Math.min(p.maxHp, p.hp + amount)
-      return this.say(`${p.name} får tillbaka ${p.hp - before} HP: ${p.hp} av ${p.maxHp}.`, `${p.name} regains ${p.hp - before} HP: ${p.hp} of ${p.maxHp}.`, calc)
+      return this.say(`${p.name} får tillbaka ${p.hp - before} HP: ${p.hp} av ${p.maxHp}.`, `${p.name} regains ${p.hp - before} HP: ${p.hp} of ${p.maxHp}.`, calc, throws)
     }
     const p = this.person(id)
     if (p.dead) throw new RuleError('Personen är död.', 'That person is dead.')
     const before = p.hp
     p.hp = Math.min(p.maxHp, p.hp + amount)
     if (p.hp > before && p.zero) this.wake(p, p.hp)
-    this.say(`${p.name} får tillbaka ${p.hp - before} HP.`, `${p.name} regains ${p.hp - before} HP.`, calc)
+    this.say(`${p.name} får tillbaka ${p.hp - before} HP.`, `${p.name} regains ${p.hp - before} HP.`, calc, throws)
   }
-  strikeFoe(foe: Foe, damage: number, calc: string) {
+  strikeFoe(foe: Foe, damage: number, calc: string, throws?: Throw[]) {
     foe.hp = Math.max(0, foe.hp - damage)
-    this.say(`${foe.name} tar ${damage} skada.`, `${foe.name} takes ${damage} damage.`, calc)
+    this.say(`${foe.name} tar ${damage} skada.`, `${foe.name} takes ${damage} damage.`, calc, throws)
     if (foe.hp === 0) this.say(`${foe.name} faller.`, `${foe.name} falls.`)
   }
 
@@ -289,7 +303,7 @@ class Play {
         const roll = d20(this.rng, edgeOf(a.edge, this.useHelp(id, 'check', skill)), checkBonus(p, skill))
         // A natural 1 or 20 decides nothing by itself in a check.
         const ok = this.result(roll.total >= a.dc)
-        return this.say(ok ? 'Det lyckas.' : 'Det misslyckas.', ok ? 'It works.' : 'It fails.', roll.calc)
+        return this.say(ok ? 'Det lyckas.' : 'Det misslyckas.', ok ? 'It works.' : 'It fails.', roll.calc, roll.throws(this.title(), ok))
       }
       case 'give': {
         this.near(a.feet, 5)
@@ -330,14 +344,15 @@ class Play {
     const roll = d20(this.rng, edgeOf(a.edge, a.sees === false ? -1 : 0, this.useHelp(who, 'attack', foe.id)), attack.bonus)
     const crit = roll.natural === 20
     const ok = this.result(crit || (roll.natural !== 1 && roll.total >= foe.ac))
-    this.say(ok ? (crit ? 'Kritisk träff.' : 'Attacken träffar.') : 'Attacken missar.', ok ? (crit ? 'Critical hit.' : 'The attack hits.') : 'The attack misses.', roll.calc)
+    this.say(ok ? (crit ? 'Kritisk träff.' : 'Attacken träffar.') : 'Attacken missar.', ok ? (crit ? 'Critical hit.' : 'The attack hits.') : 'The attack misses.', roll.calc, roll.throws(this.title(), ok, crit))
     if (ok) this.damageFoe(foe, attack.dice, attack.flat, crit)
   }
   damageFoe(foe: Foe, notation: string, flat: number, crit: boolean) {
-    const dice = parseDice(notation)
-    const rolled = [...dice, ...(crit ? dice : [])].map(this.rng)
+    const once = parseDice(notation)
+    const dice = [...once, ...(crit ? once : [])]
+    const rolled = dice.map(this.rng)
     const damage = Math.max(0, sum(rolled) + flat)
-    this.strikeFoe(foe, damage, `${rolled.join(' + ')}${flat ? signed(flat) : ''} = ${damage}`)
+    this.strikeFoe(foe, damage, `${rolled.join(' + ')}${flat ? signed(flat) : ''} = ${damage}`, amount(DAMAGE, dice, rolled, flat, damage))
   }
 
   cast(id: string, p: Adventurer, a: Extract<DndAction, { type: 'cast' }>) {
@@ -369,23 +384,26 @@ class Play {
     if (pool && !spell.perDay) this.say(`${pool.current} av ${pool.max} spell slots kvar på nivå ${level}.`, `${pool.current} of ${pool.max} level ${level} spell slots left.`)
     const extra = (dice: string, more: string) => [dice, ...(more ? Array<string>(level - spell.level).fill(more) : [])].join('+')
     if (spell.heal) {
-      const rolled = parseDice(extra(spell.heal.dice, spell.heal.more)).map(this.rng)
+      const dice = parseDice(extra(spell.heal.dice, spell.heal.more))
+      const rolled = dice.map(this.rng)
       const total = sum(rolled) + spell.heal.bonus
-      this.heal(a.target, total, `${rolled.join(' + ')}${signed(spell.heal.bonus)} = ${total}`)
+      this.heal(a.target, total, `${rolled.join(' + ')}${signed(spell.heal.bonus)} = ${total}`, amount(HEALING, dice, rolled, spell.heal.bonus, total))
       this.result(true)
     } else if (spell.attack && foe) {
       const roll = d20(this.rng, edgeOf(a.edge, a.sees === false ? -1 : 0, this.useHelp(id, 'attack', foe.id)), spell.attack.bonus)
       const crit = roll.natural === 20
       const ok = this.result(crit || (roll.natural !== 1 && roll.total >= foe.ac))
-      this.say(ok ? 'Attacken träffar.' : 'Attacken missar.', ok ? 'The attack hits.' : 'The attack misses.', roll.calc)
+      this.say(ok ? 'Attacken träffar.' : 'Attacken missar.', ok ? 'The attack hits.' : 'The attack misses.', roll.calc, roll.throws(this.title(), ok, crit))
       if (ok) this.damageFoe(foe, extra(spell.attack.dice, spell.attack.more), 0, crit)
     } else if (spell.save && foe) {
       const saved = d20(this.rng, 0, a.foeSave!).total >= spell.save.dc
       this.say(saved ? `${foe.name} klarar räddningsslaget.` : `${foe.name} klarar inte räddningsslaget.`, saved ? `${foe.name} makes the save.` : `${foe.name} fails the save.`)
-      const rolled = parseDice(extra(spell.save.dice, spell.save.more)).map(this.rng)
+      const dice = parseDice(extra(spell.save.dice, spell.save.more))
+      const rolled = dice.map(this.rng)
       const damage = saved ? (spell.save.half ? Math.floor(sum(rolled) / 2) : 0) : sum(rolled)
       this.result(!saved)
-      this.strikeFoe(foe, damage, `${rolled.join(' + ')}${saved && spell.save.half ? ' / 2' : ''} = ${damage}`)
+      const math = `${rolled.join(' + ')}${saved && spell.save.half ? ' / 2' : ''} = ${damage}`
+      this.strikeFoe(foe, damage, math, amount(DAMAGE, dice, rolled, 0, damage, saved ? math : undefined))
     }
   }
 
@@ -398,7 +416,7 @@ class Play {
     this.begin('stabilize', who, target, [`${this.name(who)} försöker stabilisera ${p.name}`, `${this.name(who)} tries to stabilize ${p.name}`])
     const roll = d20(this.rng, this.useHelp(who, 'check', 'Medicine'), bonus)
     const ok = this.result(roll.total >= 10)
-    this.say(ok ? 'Det lyckas.' : 'Det misslyckas.', ok ? 'It works.' : 'It fails.', roll.calc)
+    this.say(ok ? 'Det lyckas.' : 'Det misslyckas.', ok ? 'It works.' : 'It fails.', roll.calc, roll.throws(this.title(), ok))
     if (ok) this.stable(p)
   }
 
@@ -419,7 +437,7 @@ class Play {
         while (p.hitDice.current > 0 && p.maxHp - p.hp > p.hitDice.die / 2 + con) {
           p.hitDice.current--
           const roll = this.rng(p.hitDice.die)
-          this.heal(id, Math.max(1, roll + con), `T${p.hitDice.die}: ${roll}${signed(con)}`)
+          this.heal(id, Math.max(1, roll + con), `T${p.hitDice.die}: ${roll}${signed(con)}`, amount(HEALING, [p.hitDice.die], [roll], con, Math.max(1, roll + con)))
         }
         if (p.zero?.state === 'knocked-out') this.wake(p, p.hp)
       }
@@ -486,7 +504,7 @@ export function influence(sc: Scene, a: Influence, rng: Rng): Outcome & { agrees
     const dc = Math.max(15, a.intelligence)
     const roll = d20(rng, edgeOf(a.edge, a.attitude === 'friendly' ? 1 : a.attitude === 'hostile' ? -1 : 0, p.useHelp('player', 'check', a.approach)), a.bonus)
     agrees = p.result(roll.total >= dc)
-    p.say(agrees ? 'Personen går med på just det.' : 'Personen låter sig inte övertygas.', agrees ? 'They agree to this one thing.' : 'They are not convinced.', roll.calc)
+    p.say(agrees ? 'Personen går med på just det.' : 'Personen låter sig inte övertygas.', agrees ? 'They agree to this one thing.' : 'They are not convinced.', roll.calc, roll.throws(p.title(), agrees))
     if (!agrees) p.sc.refused[key] = sc.now + 24 * 60
   })
   return { ...out, agrees }

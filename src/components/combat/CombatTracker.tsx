@@ -4,7 +4,9 @@ import { useCombatStore } from '@/stores/combatStore'
 import { HpBar } from './HpBar'
 import { DeathSaveTracker } from './DeathSaveTracker'
 import { ConditionBadge } from './ConditionBadge'
+import { useHeld } from '@/hooks/useHeld'
 import { useTr } from '@/lib/i18n'
+import { useDiceHeld } from '@/stores/diceStore'
 
 export function CombatTracker() {
   const tr = useTr()
@@ -16,7 +18,7 @@ export function CombatTracker() {
     deathSaves,
     endCombat,
     removeCondition,
-  } = useCombatStore()
+  } = useHeld(useCombatStore(), useDiceHeld())
 
   if (!inCombat) {
     return (

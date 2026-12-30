@@ -67,8 +67,10 @@ function Act({ game, act, busy, action, primary }: PlayProps & { action: Action;
 function Result({ entry }: { entry: PlayProps['game']['log'][number] }) {
   const tr = useTr()
   const o = entry.outcome
+  // A throw on the page has already been read out.
+  const thrown = !!o?.cast || entry.facts.some((f) => f.throws)
   return (
-    <details role="status" className="text-parchment">
+    <details role={thrown ? undefined : 'status'} className="text-parchment">
       <summary className="cursor-pointer rounded-sm focus-ring">
         {tr(...entry.title)}{o && <>: <strong className="tabular-nums">{o.total}</strong></>}
         {o?.success != null && <span className={o.success ? 'text-forest-light' : 'text-blood-light'}> {o.success ? tr('Lyckat', 'Success') : tr('Misslyckat', 'Failure')}{o.crit && ` (${tr('kritiskt', 'critical')})`}</span>}
@@ -86,11 +88,14 @@ function RollCard({ game, roll, leave, busy, pending }: PlayProps & { pending: E
   const r = pending.roll
   const [own, setOwn] = useState(() => { try { return localStorage.getItem(OWN_DICE) === '1' } catch { return false } })
   const [values, setValues] = useState<string[]>(() => r.dice.map(() => ''))
+  const [sent, setSent] = useState(false)
   const [inspiration, setInspiration] = useState(false)
   const naturals = values.map(Number)
   const valid = naturals.every((n, i) => Number.isInteger(n) && n >= 1 && n <= r.dice[i])
-  const send = (more: { choice?: 'double' | 'max'; decision?: 'keep' | 'resilience' | 'fury' | 'precision' } = {}) =>
+  const send = (more: { choice?: 'double' | 'max'; decision?: 'keep' | 'resilience' | 'fury' | 'precision' } = {}) => {
+    setSent(true)
     roll({ rollId: pending.id, ...(own && !more.decision && more.choice !== 'max' && { naturals }), ...(inspiration && { inspiration }), ...more })
+  }
   const chooseOwn = (on: boolean) => {
     setOwn(on)
     try { localStorage.setItem(OWN_DICE, on ? '1' : '0') } catch { /* asked again next time */ }
@@ -149,6 +154,7 @@ function RollCard({ game, roll, leave, busy, pending }: PlayProps & { pending: E
           </div>
         </>
       )}
+      {sent && busy && <p role="status" className="dice-wait text-sm text-stone">{tr('Slaget avgörs…', 'Settling the roll…')}</p>}
     </div>
   )
 }

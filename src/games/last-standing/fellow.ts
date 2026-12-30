@@ -6,6 +6,7 @@
 // `facts` may be read by the player. A bite goes to `secrets` and nowhere else.
 import { RuleError } from '../rule-error'
 import type { PartyFact } from '../party/types'
+import { sideRoll, type Throw } from '../dice'
 import type { Bilingual } from '../types'
 import {
   AMMO, BACKPACK_LINES, BITE_ON, BITE_PLACES, BOOST_DC, ENEMY, GROUNDED_SCAVENGE_DC, GUN, LOOT, MATERIAL_NAMES, MAX_THROWABLES, MELEE_BY_ID, SCAVENGE_DC, SKILL_NAMES, SKILL_PAGES, SKILLS, THROWABLE_NAMES, WOUNDS,
@@ -112,7 +113,7 @@ class Play {
     this.open = { kind, actor: id(actor), target: id(target), title, facts: [], success: null }
     this.events.push(this.open)
   }
-  say(sv: string, en: string, page: number | null, calc?: string) { this.open!.facts.push({ text: [sv, en], page, ...(calc && { calc }) }) }
+  say(sv: string, en: string, page: number | null, calc?: string, throws?: Throw[]) { this.open!.facts.push({ text: [sv, en], page, ...(calc && { calc }), ...(throws && { throws }) }) }
   result(ok: boolean) { this.open!.success = ok; return ok }
 
   fellow(id: string): Fellow {
@@ -158,6 +159,7 @@ class Play {
     f.spent[what] = true
   }
 
+  /** The dice of a check as the player may see them. The difficulty is never among them. */
   check(who: Who, skill: SkillId, more: { tags?: string[]; edge?: number; parts?: BonusPart[] } = {}) {
     const f = who === 'player' ? null : this.fellow(who)
     const body = this.body(who)
@@ -171,7 +173,12 @@ class Play {
     const crit = natural === die ? 'success' as const : natural === 1 ? 'failure' as const : null
     const calc = `T${die}: ${edge ? `${edge > 0 ? 'max' : 'min'}(${dice.join(', ')})` : natural}${signed(modifier)}${parts.map((p) => signed(p.value)).join('')} = ${total}`
     // Equal to the difficulty is enough, as in the rest of the engine.
-    return { natural, total, crit, calc, passes: (dc: number) => crit !== 'failure' && (crit === 'success' || total >= dc) }
+    const at = dice.indexOf(natural)
+    const throws = (success: boolean, sum: Partial<Throw> = {}): Throw[] => [{
+      title: this.open!.title, dice: dice.map((value, i) => ({ sides: die, value, counts: i === at })),
+      bonus: [...(modifier ? [{ label: SKILL_NAMES[skill], value: modifier }] : []), ...parts], total, success, crit, auto: true, ...sum,
+    }]
+    return { natural, total, crit, calc, throws, passes: (dc: number) => crit !== 'failure' && (crit === 'success' || total >= dc) }
   }
 
   // ── Damage to a companion ────────────────────────────────
@@ -283,11 +290,11 @@ class Play {
     // Different difficulties in one group: the highest counts, as for the player.
     const ok = this.result(roll.passes(Math.max(...types.map((t) => t.dodge)) + attackers.length - 1))
     if (ok) {
-      this.say(`${f.name} undviker attacken.`, `${f.name} dodges the attack.`, 77, roll.calc)
+      this.say(`${f.name} undviker attacken.`, `${f.name} dodges the attack.`, 77, roll.calc, roll.throws(true))
       if (roll.crit === 'success') { f.free++; this.say(`${f.name} får en fri handling.`, `${f.name} gets a free action.`, 83) }
       return
     }
-    this.say(`${f.name} hinner inte undan.`, `${f.name} does not get away.`, 77, roll.calc)
+    this.say(`${f.name} hinner inte undan.`, `${f.name} does not get away.`, 77, roll.calc, roll.throws(false))
     for (const type of types) {
       if (!able(f)) break
       const own = type.attacks.find((a) => a.name === attack.name && a.range === attack.range) ?? type.attacks.find((a) => a.range === attack.range) ?? attack
@@ -351,7 +358,7 @@ class Play {
       if (gun) { if (gun.loaded < need) break; gun.loaded -= need }
       const roll = this.check(who, gun ? 'aiming' : 'brutality', { parts: gun ? [{ label: ['Riktmedel', 'Sights'], value: stats!.aim ?? 0 }] : [] })
       if (!roll.passes(type.hit)) {
-        this.say('Anfallet missar.', 'The attack misses.', 77, roll.calc)
+        this.say('Anfallet missar.', 'The attack misses.', 77, roll.calc, roll.throws(false))
         if (roll.crit === 'failure') this.fumble(who, f, gun ? parseDice(stats!.damage)[0] : null)
         continue
       }
@@ -365,8 +372,12 @@ class Play {
       const rolled = certain ? dice : dice.map(this.rng)
       const damage = certain ? most : Math.floor((sum(rolled) + kick) * times * (roll.crit === 'success' ? 2 : 1))
       if (roll.crit === 'success') this.say(certain ? `${f.name} väljer högsta skada.` : `${f.name} väljer dubbel skada.`, certain ? `${f.name} chooses maximum damage.` : `${f.name} chooses double damage.`, 83)
-      this.say('Anfallet träffar.', 'The attack hits.', 77, roll.calc)
-      this.strike(target.uid, damage, gun ? stats!.ap : melee ? MELEE_BY_ID.get(melee.id)!.ap : null, `${rolled.join(' + ')}${kick ? signed(kick) : ''}${times !== 1 ? ` × ${times}` : ''}${roll.crit === 'success' && !certain ? ' × 2' : ''} = ${damage}`, base?.page ?? 56)
+      this.say('Anfallet träffar.', 'The attack hits.', 77, roll.calc, roll.throws(true))
+      const math = `${rolled.join(' + ')}${kick ? signed(kick) : ''}${times !== 1 ? ` × ${times}` : ''}${roll.crit === 'success' && !certain ? ' × 2' : ''} = ${damage}`
+      this.strike(target.uid, damage, gun ? stats!.ap : melee ? MELEE_BY_ID.get(melee.id)!.ap : null, math, base?.page ?? 56, certain ? undefined : [{
+        title: ['Skada', 'Damage'], dice: dice.map((sides, at) => ({ sides, value: rolled[at], counts: true })), bonus: kick ? [{ label: ['Bonus', 'Bonus'], value: kick }] : [],
+        total: damage, ...((times !== 1 || roll.crit === 'success') && { math }), success: null, crit: null, auto: true,
+      }])
       if (melee && melee.durability != null && --melee.durability <= 0) { this.breakWeapon(f, melee.uid); break }
       const still = this.e?.enemies.find((x) => x.uid === target.uid && x.health > 0)
       if (!still) break
@@ -379,14 +390,19 @@ class Play {
     if (gun) this.say(`${genitive(f.name)[0]} vapen har ${gun.loaded} av ${stats!.capacity} skott kvar.`, `${genitive(f.name)[1]} weapon has ${gun.loaded} of ${stats!.capacity} rounds left.`, base!.page)
     if (this.e && !this.fighting && (loud || hits === 0 || left)) this.asPlayer((t) => t.detect(true))
   }
-  strike(target: string, damage: number, ap: number | null, calc: string, page: number) {
-    this.asPlayer((t) => { t.strike(t.enemy(target), damage, ap, calc, page); t.settle() })
+  strike(target: string, damage: number, ap: number | null, calc: string, page: number, throws?: Throw[]) {
+    this.asPlayer((t) => {
+      const at = t.facts.length
+      t.strike(t.enemy(target), damage, ap, calc, page)
+      if (throws) t.facts[at].throws = throws
+      t.settle()
+    })
   }
   fumble(who: Who, f: Fellow, die: number | null) {
     if (die === null) return this.breakWeapon(f, f.body.active)
     // "Harms either the player or an ally", p. 83. The one who fires is always closest.
     const lost = this.rng(die)
-    this.say(`Skottet går fel och ${f.name} skadas: ${lost}.`, `The shot goes wrong and hurts ${f.name}: ${lost}.`, 83, `T${die} = ${lost}`)
+    this.say(`Skottet går fel och ${f.name} skadas: ${lost}.`, `The shot goes wrong and hurts ${f.name}: ${lost}.`, 83, `T${die} = ${lost}`, sideRoll(['Skada', 'Damage'], [[die, lost]]))
     this.lose(who, lost, null)
   }
   breakWeapon(f: Fellow, id: string) {
@@ -447,14 +463,16 @@ class Play {
     const roll = this.check(who, 'medicine')
     const whose = owner === 'player' ? ['din', 'your'] : genitive(this.name(owner)[0])
     this.say(`En förbandslåda används: ${whose[0]}.`, `One first aid kit is used: ${whose[1]}.`, 110)
-    if (roll.crit === 'failure') { this.say('Förbandet hjälper inte.', 'The treatment does not help.', 83, roll.calc); return void this.result(false) }
+    if (roll.crit === 'failure') { this.say('Förbandet hjälper inte.', 'The treatment does not help.', 83, roll.calc, roll.throws(false)); return void this.result(false) }
     const base = [10, 20, 35, 50][perk(this.body(who), 'medic')]
     const healed = (base + roll.total) * (roll.crit === 'success' ? 2 : 1)
     const before = patient.health
     patient.health = Math.min(max, before + healed)
     patient.wounds = patient.wounds.filter((w) => !WOUNDS[w].cure.kit)
     const got = patient.health - before
-    this.say(a.target === 'player' ? `Du får tillbaka ${got} hälsa.` : `${this.name(a.target)[0]} får tillbaka ${got} hälsa.`, a.target === 'player' ? `You regain ${got} health.` : `${this.name(a.target)[1]} regains ${got} health.`, 110, `${base} + (${roll.calc})${roll.crit === 'success' ? ' × 2' : ''} = ${healed}`)
+    this.say(a.target === 'player' ? `Du får tillbaka ${got} hälsa.` : `${this.name(a.target)[0]} får tillbaka ${got} hälsa.`, a.target === 'player' ? `You regain ${got} health.` : `${this.name(a.target)[1]} regains ${got} health.`, 110, `${base} + (${roll.calc})${roll.crit === 'success' ? ' × 2' : ''} = ${healed}`, roll.throws(true, {
+      bonus: [...roll.throws(true)[0].bonus, { label: ['Förband', 'First aid'], value: base }], total: healed, ...(roll.crit === 'success' && { math: `(${roll.total} + ${base}) × 2 = ${healed}` }),
+    }))
     this.result(true)
   }
   medicine(who: Who, target: Who) {
@@ -477,7 +495,7 @@ class Play {
     this.begin('check', who, null, [`${f.name}: ${SKILL_NAMES[a.skill][0]}`, `${f.name}: ${SKILL_NAMES[a.skill][1]}`])
     const roll = this.check(who, a.skill)
     const ok = this.result(roll.passes(SCAVENGE_DC[a.difficulty]))
-    this.say(ok ? 'Det lyckas.' : 'Det misslyckas.', ok ? 'It works.' : 'It fails.', SKILL_PAGES[a.skill], roll.calc)
+    this.say(ok ? 'Det lyckas.' : 'Det misslyckas.', ok ? 'It works.' : 'It fails.', SKILL_PAGES[a.skill], roll.calc, roll.throws(ok))
   }
 
   /** The searches belong to the place. One more person does not make one more search. */
@@ -491,13 +509,13 @@ class Play {
     this.begin('search', who, null, [`${f.name} letar igenom platsen`, `${f.name} searches the place`])
     const roll = this.check(who, 'scavenging')
     const ok = this.result(roll.passes((this.on('grounded') ? GROUNDED_SCAVENGE_DC : SCAVENGE_DC)[zone.loot]))
-    this.say(ok ? `${f.name} hittar något.` : `${f.name} hittar inget.`, ok ? `${f.name} finds something.` : `${f.name} finds nothing.`, 104, roll.calc)
+    this.say(ok ? `${f.name} hittar något.` : `${f.name} hittar inget.`, ok ? `${f.name} finds something.` : `${f.name} finds nothing.`, 104, roll.calc, roll.throws(ok))
     this.say(`${zone.attempts} sökförsök kvar här.`, `${zone.attempts} searches left here.`, 104)
     if (!ok) return
     const turn = new Turn(f.body, this.sc.rules, this.rng)
     for (let i = 0; i < (roll.crit === 'success' ? 2 : 1); i++) turn.find(LOOT[zone.theme][this.rng(LOOT[zone.theme].length) - 1], zone.theme === 'general' ? 106 : 107)
     f.body = turn.s
-    for (const x of turn.facts) this.say(x.text[0].replace(/^Du /, `${f.name} `), x.text[1].replace(/^You find/, `${f.name} finds`).replace('but already have', 'but already has'), x.page, x.calc)
+    for (const x of turn.facts) this.say(x.text[0].replace(/^Du /, `${f.name} `), x.text[1].replace(/^You find/, `${f.name} finds`).replace('but already have', 'but already has'), x.page, x.calc, x.throws)
   }
 
   /** Once for each person who can be seen and each group of enemies, p. 81. */
@@ -511,7 +529,7 @@ class Play {
     const types = e.enemies.filter((x) => x.health > 0).map((x) => ENEMY.get(x.type)!)
     const roll = this.check(who, 'elusive', { tags: ['stealth'] })
     const ok = this.result(roll.passes(Math.max(...types.map((t) => t.sneak))))
-    this.say(ok ? `${f.name} märks inte.` : `${f.name} hörs.`, ok ? `${f.name} is not noticed.` : `${f.name} is heard.`, 81, roll.calc)
+    this.say(ok ? `${f.name} märks inte.` : `${f.name} hörs.`, ok ? `${f.name} is not noticed.` : `${f.name} is heard.`, 81, roll.calc, roll.throws(ok))
     if (!ok) this.asPlayer((t) => (roll.crit === 'failure' ? t.detect(false) : t.spotted()))
   }
 

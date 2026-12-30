@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { BackgroundPicker } from '@/components/settings/BackgroundPicker'
+import { DICE_SPEED_KEY, type DiceSpeed } from '@/components/dice/timeline'
 import { HowToGuide } from '@/components/HowToGuide'
 import { Button } from '@/components/ui/Button'
 import { LanguageSelect } from '@/components/ui/LanguageSelect'
 import { gameOrNull, hasFeature } from '@/games/registry'
+import { useLocal } from '@/hooks/useLocal'
 import { useTr } from '@/lib/i18n'
 import type { AiProvider, Campaign } from '@/types/database'
 
@@ -32,6 +34,7 @@ export function GameSettings({ campaign, canChooseModel, onProviderChange, canEn
   const tr = useTr()
   const game = gameOrNull(campaign)
   const isDnd = hasFeature(game, 'dnd-sheet')
+  const [dice, setDice] = useLocal<DiceSpeed>(DICE_SPEED_KEY, 'normal')
   const [showHelp, setShowHelp] = useState(false)
 
   return (
@@ -55,6 +58,18 @@ export function GameSettings({ campaign, canChooseModel, onProviderChange, canEn
       )}
       <Setting title={tr('AI och användning', 'AI and usage')} help={tr('Hur mycket text AI:n får med sig, och vad som har använts.', 'How much text the AI gets, and what has been used.')}>
         <Link to="/settings/ai" className="rounded-md text-sm text-gold underline-offset-4 hover:underline focus-ring">{tr('Öppna', 'Open')}</Link>
+      </Setting>
+      <Setting title={tr('Tärningsanimationer', 'Dice animations')} help={tr('Utan animation visas resultatet direkt.', 'Without animation the result is shown at once.')}>
+        <select
+          value={dice}
+          onChange={(e) => setDice(e.target.value as DiceSpeed)}
+          aria-label={tr('Tärningsanimationer', 'Dice animations')}
+          className="rounded-md border border-navy bg-midnight px-2 py-1.5 text-sm text-parchment focus-ring"
+        >
+          <option value="normal">{tr('Normal', 'Normal')}</option>
+          <option value="fast">{tr('Snabb', 'Fast')}</option>
+          <option value="off">{tr('Av', 'Off')}</option>
+        </select>
       </Setting>
       {isDnd && <Setting title={tr('Bakgrundsbild', 'Background')} help={tr('Visas när platsen saknar egen bild.', 'Shown when the place has no picture.')}>
         <BackgroundPicker />

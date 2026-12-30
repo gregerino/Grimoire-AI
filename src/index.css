@@ -240,3 +240,33 @@ body {
   background-color: var(--color-gold);
   color: var(--color-midnight);
 }
+
+/* Dice over the story: a soft patch of the page's own colour behind them. */
+.dice-shade {
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-midnight) 90%, transparent) 35%, color-mix(in srgb, var(--color-midnight) 62%, transparent) 65%, transparent);
+}
+.dice-words {
+  background: color-mix(in srgb, var(--color-midnight) 86%, transparent);
+  box-shadow: 0 0 14px 12px color-mix(in srgb, var(--color-midnight) 86%, transparent);
+  border-radius: 0.5rem;
+}
+.dice-counts-warm { background: radial-gradient(closest-side, transparent 72%, color-mix(in srgb, var(--color-gold) 50%, transparent) 84%, transparent); }
+.dice-counts-cold { background: radial-gradient(closest-side, transparent 72%, rgb(214 236 240 / 0.42) 84%, transparent); }
+.dice-shimmer {
+  color: transparent;
+  background: linear-gradient(100deg, var(--color-gold) 35%, #fff3cf 50%, var(--color-gold) 65%) 100% 0 / 260% 100%;
+  background-clip: text;
+  animation: dice-shimmer 0.7s ease-out forwards;
+}
+/* Behind the die: it spreads once and is gone. */
+.dice-crit {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--color-gold) 75%, transparent), color-mix(in srgb, var(--color-gold) 25%, transparent) 55%, transparent);
+  translate: -50% -50%;
+  animation: dice-crit 0.65s ease-out both;
+}
+@keyframes dice-crit { from { opacity: 0; scale: 0.6; } 35% { opacity: 0.9; } to { opacity: 0.25; scale: 1.08; } }
+@keyframes dice-shimmer { to { background-position: 0 0; } }
+/* Only a slow answer needs a word about it. */
+.dice-wait { animation: dice-wait 0.15s 0.35s both; }
+@keyframes dice-wait { from { opacity: 0; } }
