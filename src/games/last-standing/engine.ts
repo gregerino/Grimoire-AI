@@ -1560,11 +1560,14 @@ export function gmEvent(state: Survivor, event: 'trauma' | 'shelter', rules: str
   return finish(turn, false)
 }
 
-/** Once for every told turn: spores and the calendar. */
+/** Once for every told turn, and once per round in a fight: spores and the calendar. */
 export function passTurn(state: Survivor, day: number): { state: Survivor; facts: Fact[] } {
   const turn = new Turn(state, [], randomDie)
   const s = turn.s
   s.day = Math.max(s.day, day)
+  const fight = s.encounter?.awareness === 'detected' ? s.encounter : null
+  if (fight && fight.breathed === fight.round) return { state: s, facts: turn.facts }
+  if (fight) fight.breathed = fight.round
   if (s.zone?.spores && !s.worn.includes('gasMask') && !s.immune) {
     s.sporeTurns++
     if (s.sporeTurns > 3 && !s.infection) {

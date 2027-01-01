@@ -20,6 +20,8 @@ export interface LogEntry {
   outcome?: Step['outcome']
   narrate: boolean
   told: boolean
+  /** The first steps of something that ended in a later roll, such as the shot before the damage. Told together with it. */
+  part?: true
   /** What the step changed in the saved survivor. Missing on older entries. */
   changes?: Change[]
 }

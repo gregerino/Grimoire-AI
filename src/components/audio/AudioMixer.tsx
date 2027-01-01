@@ -3,7 +3,6 @@ import { Volume2, VolumeX, VolumeOff, Loader2 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useAudioStore } from '@/stores/audioStore'
 import { useSpeechStore, type TtsLanguage } from '@/stores/speechStore'
-import type { TtsTemperature } from '@/stores/speechStore'
 import { fetchTtsAudio } from '@/lib/api'
 import { useTr } from '@/lib/i18n'
 import type { GameInfo } from '@/games/types'
@@ -77,12 +76,10 @@ export function AudioMixer({ narrator }: { narrator: GameInfo['narrator'] }) {
     autoRead,
     ttsLanguage,
     ttsVolume,
-    ttsTemperature,
     setEnabled,
     setAutoRead,
     setTtsLanguage,
     setTtsVolume,
-    setTtsTemperature,
   } = useSpeechStore()
   const [playing, setPlaying] = useState(false)
 
@@ -259,38 +256,6 @@ export function AudioMixer({ narrator }: { narrator: GameInfo['narrator'] }) {
                   )}
                   <span>{tr('Lyssna', 'Listen')}</span>
                 </button>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs uppercase tracking-wider text-stone">{tr('Uttrycksfullhet', 'Expressiveness')}</label>
-              <div className="relative h-1.5 rounded-full bg-white/8 mt-2">
-                <div
-                  className="absolute inset-y-0 left-0 rounded-full bg-gold opacity-70 pointer-events-none"
-                  style={{ width: ttsTemperature === 0.3 ? '0%' : ttsTemperature === 0.7 ? '50%' : '100%' }}
-                />
-                <input
-                  type="range"
-                  min={0}
-                  max={2}
-                  step={1}
-                  value={ttsTemperature === 0.3 ? 0 : ttsTemperature === 0.7 ? 1 : 2}
-                  onChange={(e) => {
-                    const v = Number(e.target.value)
-                    setTtsTemperature((v === 0 ? 0.3 : v === 1 ? 0.7 : 1.4) as TtsTemperature)
-                  }}
-                  aria-label={tr('Uttrycksfullhet', 'Expressiveness')}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                />
-                <div
-                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-md pointer-events-none"
-                  style={{ left: ttsTemperature === 0.3 ? '0%' : ttsTemperature === 0.7 ? '50%' : '100%' }}
-                />
-              </div>
-              <div className="flex justify-between text-xs text-stone mt-1">
-                <span>{tr('Lugnt', 'Calm')}</span>
-                <span>{tr('Normal', 'Normal')}</span>
-                <span>{tr('Dramatisk', 'Dramatic')}</span>
               </div>
             </div>
           </>

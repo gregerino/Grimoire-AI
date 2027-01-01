@@ -40,9 +40,16 @@ function stuff(v: unknown): Stuff {
 // ── The engine behind the API ──────────────────────────────
 const entry = (id: string, title: Bilingual, step: Step, before: Survivor): LogEntry => {
   const changes = survivorChanges(before, step.state)
-  return { id, title, facts: step.facts, ...(step.outcome && { outcome: step.outcome }), ...(changes.length > 0 && { changes }), narrate: step.narrate, told: !step.narrate }
+  // A failed roll that may be rolled again has not happened yet.
+  const part = !!step.roll && !step.rerolls?.length
+  return { id, title, facts: step.facts, ...(step.outcome && { outcome: step.outcome }), ...(changes.length > 0 && { changes }), narrate: step.narrate, told: !step.narrate && !part, ...(part && { part }) }
 }
 const wait = (id: string, step: Step): Pending | null => (step.roll ? { id, kind: 'roll', roll: step.roll, ...(step.rerolls?.length && { rerolls: step.rerolls }) } : null)
+/** What the next reply tells. The first steps wait until the last roll has settled how it went. */
+const toTell = (log: LogEntry[]) => {
+  const settled = log.findLastIndex((x) => x.narrate && !x.told)
+  return log.filter((x, i) => !x.told && (!x.part || i < settled))
+}
 const keep = (log: LogEntry[]) => log.slice(-KEEP_LOG)
 
 const engine: ServerEngine = {
@@ -56,7 +63,7 @@ const engine: ServerEngine = {
     const { s, pending, log } = parts(row)
     return {
       systemId: row.system_id, rulesetVersion: row.ruleset_version, rules: rulesOf(campaign), version: row.version,
-      survivor: publicSurvivor(s), pending: publicPending(pending, s), log: log.filter((e) => e.facts.length > 0 || e.narrate), untold: log.some((e) => e.narrate && !e.told),
+      survivor: publicSurvivor(s), pending: publicPending(pending, s), log: log.filter((e) => e.facts.length > 0 || e.narrate || e.part), untold: log.some((e) => e.narrate && !e.told),
     }
   },
 
@@ -124,7 +131,7 @@ const engine: ServerEngine = {
   },
 
   resolved(row, language) {
-    const open = parts(row).log.filter((x) => !x.told)
+    const open = toTell(parts(row).log)
     if (open.length === 0) return ''
     const lines = open.flatMap((x) => [
       `${pick(language, x.title)}${x.outcome?.success == null ? '' : x.outcome.success ? ': it works' : ': it does not work'}${x.outcome?.crit === 'success' ? ', brilliantly' : x.outcome?.crit === 'failure' ? ', badly' : ''}`,
@@ -133,7 +140,7 @@ const engine: ServerEngine = {
     return ['[RESOLVED ACTION: tell this and nothing else as the outcome]', ...lines, '[END RESOLVED ACTION]'].join('\n')
   },
 
-  untold: (row) => parts(row).log.filter((x) => !x.told),
+  untold: (row) => toTell(parts(row).log),
 
   changes: (before, after) => survivorChanges(before.data as Survivor, after.data as Survivor),
 

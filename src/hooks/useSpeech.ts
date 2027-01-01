@@ -38,8 +38,7 @@ export function useSpeech(narratorVoice?: RefObject<string | null>) {
   const prefetchNext = () => {
     const next = queueRef.current[0]
     if (next && !next.prefetched) {
-      const { ttsTemperature } = useSpeechStore.getState()
-      next.prefetched = fetchTtsAudio(next.text, next.speaker, next.voiceId, ttsTemperature)
+      next.prefetched = fetchTtsAudio(next.text, next.speaker, next.voiceId)
     }
   }
 
@@ -56,8 +55,7 @@ export function useSpeech(narratorVoice?: RefObject<string | null>) {
     setPaused(false)
 
     try {
-      const { ttsTemperature } = useSpeechStore.getState()
-      const blob = await (item.prefetched || fetchTtsAudio(item.text, item.speaker, item.voiceId, ttsTemperature))
+      const blob = await (item.prefetched || fetchTtsAudio(item.text, item.speaker, item.voiceId))
       if (stoppedRef.current) {
         activeRef.current = false
         return

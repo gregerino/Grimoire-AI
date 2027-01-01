@@ -58,7 +58,7 @@ describe('useSpeech', () => {
       result.current.speakPlain('Du går in i grottan.')
       await new Promise((r) => setTimeout(r, 10))
     })
-    expect(fetchTtsAudio).toHaveBeenCalledWith('Du går in i grottan.', 'narrator', null, 0.7)
+    expect(fetchTtsAudio).toHaveBeenCalledWith('Du går in i grottan.', 'narrator', null)
     expect(mockPlay).toHaveBeenCalled()
   })
 
@@ -69,7 +69,7 @@ describe('useSpeech', () => {
       result.current.speakPlain('Jag ska krossa dig!', 'villain')
       await new Promise((r) => setTimeout(r, 10))
     })
-    expect(fetchTtsAudio).toHaveBeenCalledWith('Jag ska krossa dig!', 'villain', null, 0.7)
+    expect(fetchTtsAudio).toHaveBeenCalledWith('Jag ska krossa dig!', 'villain', null)
   })
 
   it('reads the narrator with the voice of the game, also when it is known later', async () => {
@@ -81,7 +81,7 @@ describe('useSpeech', () => {
       result.current.speakPlain('Test')
       await new Promise((r) => setTimeout(r, 10))
     })
-    expect(fetchTtsAudio).toHaveBeenCalledWith('Test', 'narrator', 'custom-voice-123', 0.7)
+    expect(fetchTtsAudio).toHaveBeenCalledWith('Test', 'narrator', 'custom-voice-123')
   })
 
   it('does not use the narrator voice for other speakers', async () => {
@@ -92,7 +92,7 @@ describe('useSpeech', () => {
       result.current.speakPlain('Test', 'villain')
       await new Promise((r) => setTimeout(r, 10))
     })
-    expect(fetchTtsAudio).toHaveBeenCalledWith('Test', 'villain', null, 0.7)
+    expect(fetchTtsAudio).toHaveBeenCalledWith('Test', 'villain', null)
   })
 
   it('enqueues sentences for streaming TTS', async () => {

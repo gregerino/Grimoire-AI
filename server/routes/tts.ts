@@ -13,65 +13,31 @@ function resolveVoiceId(speaker: string, overrideVoiceId?: string): string {
   return DEFAULT_VOICE_ID
 }
 
-// ── TTS-2 narrative steering ────────────────────────────────
+// ── One calm reading voice ──────────────────────────────────
 
-interface SteeringRule {
-  pattern: RegExp
-  tag: string
-}
-
-const STEERING_RULES: SteeringRule[] = [
-  { pattern: /\bwhisper|hush|quiet(ly)?|murmur|under .* breath\b/i, tag: '[whisper in a hushed, secretive tone]' },
-  { pattern: /\bscream|shout|roar|bellow|yell|cries out\b/i, tag: '[loud and forceful with intensity]' },
-  { pattern: /\btremble|shak(e|ing|y)|fear|terrif|dread|horror|chill.* spine\b/i, tag: '[say with a trembling, fearful voice]' },
-  { pattern: /\blaugh|chuckle|grin|smirk|amuse|giggle\b/i, tag: '[say with warmth and a hint of amusement]' },
-  { pattern: /\bsob|weep|tear|cry|grief|mourn|sorrow\b/i, tag: '[say sadly with deliberate pauses in a low, heavy voice]' },
-  { pattern: /\brage|fury|furious|anger|wrath|snarl\b/i, tag: '[speak as if barely holding back rage, forcing every word through gritted teeth]' },
-  { pattern: /\bthunder|crash|explo|rumble|quake|erupts?\b/i, tag: '[deep and booming with dramatic weight]' },
-  { pattern: /\bmyster|shadow|dark(ness|ened)?|omen|forebod|eerie|uncanny\b/i, tag: '[slow and ominous with an unsettling edge]' },
-  { pattern: /\bsacred|holy|divine|prayer|bless|celestial|radian(t|ce)\b/i, tag: '[reverent and solemn with quiet awe]' },
-  { pattern: /\btavern|feast|drink|ale|cheer|celebrat|toast\b/i, tag: '[warm and jovial like a storyteller by the hearth]' },
-  { pattern: /\bsteel|blade|sword|clash|strike|combat|battle|fight\b/i, tag: '[urgent and sharp with rising intensity]' },
-  { pattern: /\bdead|death|dying|corpse|grave|tomb|lifeless\b/i, tag: '[grave and measured, each word weighted by solemnity]' },
-  { pattern: /\bwonder|awe|marvel|breathtak|magnificent|vast\b/i, tag: '[filled with wonder and quiet amazement]' },
-]
-
-function addSteeringTags(text: string): string {
-  const lower = text.toLowerCase()
-
-  // Insert inline non-verbals where they fit naturally
-  let steered = text
-    .replace(/\b(laughs?|chuckles?)\b/gi, '[laugh]')
-    .replace(/\b(sighs?|exhales? (?:deeply|slowly|heavily))\b/gi, '[sigh]')
-    .replace(/\b(clears? (?:his|her|their|its) throat)\b/gi, '[clear throat]')
-    .replace(/\b(coughs?|coughing)\b/gi, '[cough]')
-    .replace(/\b(yawns?)\b/gi, '[yawn]')
-
-  // Pick the best-matching delivery steering tag for the opening
-  for (const rule of STEERING_RULES) {
-    if (rule.pattern.test(lower)) {
-      steered = `${rule.tag} ${steered}`
-      break
-    }
+/**
+ * What is sent to Inworld. TTS-2 acts out everything in square brackets, so
+ * none may reach it: the text is read as written, never performed. STABLE is
+ * its most even delivery. (TTS-2 ignores `temperature`.)
+ */
+export function speechRequest(text: string, voiceId: string) {
+  return {
+    text: text.replace(/\[[^\]]*\]/g, ' ').replace(/[[\]]/g, ' ').replace(/[ \t]+/g, ' ').trim(),
+    voiceId,
+    modelId: DEFAULT_MODEL_ID,
+    deliveryMode: 'STABLE',
+    audioConfig: { audioEncoding: 'MP3', sampleRateHertz: 24000 },
   }
-
-  return steered
 }
 
-async function inworldStream(text: string, voiceId: string, res: Response, temperature?: number) {
+async function inworldStream(text: string, voiceId: string, res: Response) {
   const response = await fetch(`${INWORLD_BASE}/tts/v1/voice:stream`, {
     method: 'POST',
     headers: {
       'Authorization': `Basic ${process.env.INWORLD_API_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      text,
-      voiceId,
-      modelId: DEFAULT_MODEL_ID,
-      audioConfig: { audioEncoding: 'MP3', sampleRateHertz: 24000 },
-      ...(temperature != null && { temperature }),
-    }),
+    body: JSON.stringify(speechRequest(text, voiceId)),
   })
 
   if (!response.ok || !response.body) {
@@ -122,7 +88,7 @@ async function inworldStream(text: string, voiceId: string, res: Response, tempe
   res.end()
 }
 
-async function inworldSynth(text: string, voiceId: string, res: Response, temperature?: number) {
+async function inworldSynth(text: string, voiceId: string, res: Response) {
   const response = await withRetry(
     () => fetch(`${INWORLD_BASE}/tts/v1/voice`, {
       method: 'POST',
@@ -130,13 +96,7 @@ async function inworldSynth(text: string, voiceId: string, res: Response, temper
         'Authorization': `Basic ${process.env.INWORLD_API_KEY}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        text,
-        voiceId,
-        modelId: DEFAULT_MODEL_ID,
-        audioConfig: { audioEncoding: 'MP3', sampleRateHertz: 24000 },
-        ...(temperature != null && { temperature }),
-      }),
+      body: JSON.stringify(speechRequest(text, voiceId)),
     }),
     { maxRetries: 2, timeoutMs: 30_000 },
   )
@@ -190,7 +150,7 @@ ttsRoutes.get('/voices', async (_req: Request, res: Response) => {
 
 ttsRoutes.post('/stream', async (req: Request, res: Response) => {
   try {
-    const { text, speaker, voiceId: overrideVoiceId, temperature } = req.body
+    const { text, speaker, voiceId: overrideVoiceId } = req.body
     if (!text || typeof text !== 'string') {
       res.status(400).json({ error: 'Missing text' })
       return
@@ -201,7 +161,7 @@ ttsRoutes.post('/stream', async (req: Request, res: Response) => {
     }
 
     const voiceId = resolveVoiceId(speaker, overrideVoiceId)
-    await inworldStream(addSteeringTags(text), voiceId, res, temperature)
+    await inworldStream(text, voiceId, res)
   } catch (err) {
     const message = err instanceof Error ? err.message : 'TTS stream failed'
     console.error('TTS stream error:', message)
@@ -213,7 +173,7 @@ ttsRoutes.post('/stream', async (req: Request, res: Response) => {
 
 ttsRoutes.post('/', async (req: Request, res: Response) => {
   try {
-    const { text, speaker, voiceId: overrideVoiceId, temperature } = req.body
+    const { text, speaker, voiceId: overrideVoiceId } = req.body
     if (!text || typeof text !== 'string') {
       res.status(400).json({ error: 'Missing text' })
       return
@@ -224,7 +184,7 @@ ttsRoutes.post('/', async (req: Request, res: Response) => {
     }
 
     const voiceId = resolveVoiceId(speaker, overrideVoiceId)
-    await inworldSynth(addSteeringTags(text), voiceId, res, temperature)
+    await inworldSynth(text, voiceId, res)
   } catch (err) {
     const message = err instanceof Error ? err.message : 'TTS failed'
     console.error('TTS error:', message)

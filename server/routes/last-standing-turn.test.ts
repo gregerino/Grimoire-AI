@@ -146,6 +146,31 @@ describe('a turn', () => {
     expect(prompt()).not.toContain('[RESOLVED ACTION')
   })
 
+  it('tells an attack with its weapon and its hit, not only the damage', async () => {
+    await turn('I step out.', `A runner turns.${block('gamestate', { encounter: { enemies: [{ type: 'runner', count: 1 }], awareness: 'detected', distance: 'near', initiator: 'player', cover: 1 } })}`)
+    const gun = survivor().guns[0]
+    survivor().active = gun.uid
+    const target = survivor().encounter!.enemies[0]
+    target.health = target.maxHealth = 200
+    await act({ type: 'attack', target: target.uid })
+    // While the dice wait there is nothing to tell, and the first step is not lost.
+    await turn('I hold my breath.', 'It runs.')
+    expect(prompt()).not.toContain('[RESOLVED ACTION:')
+    for (let i = 0; i < 6 && (await view()).pending; i++) {
+      const { dice } = ((await view()).pending as { roll: { dice: number[] } }).roll
+      expect((await roll(dice.map((d) => Math.min(d, 9)))).status).toBe(200)
+    }
+    expect(await view()).toMatchObject({ untold: true, survivor: { encounter: { round: 1, phase: 'player' } } })
+    const told = await turn('I shoot.', 'The shot hits its shoulder.')
+    const resolved = prompt().split('[RESOLVED ACTION:')[1]
+    expect(resolved).toMatch(/Attack Runner with \w+/)
+    expect(resolved).toContain('it works')
+    expect(resolved).toMatch(/Runner takes \d+ damage/)
+    expect(told.events.find((e) => e.game)!.game.untold).toBe(false)
+    await turn('I wait.', 'It snarls.')
+    expect(prompt()).not.toContain('[RESOLVED ACTION:')
+  })
+
   it('continues from the saved result after a broken connection', async () => {
     await turn('I listen.', `Hush.${block('gamestate', check)}`)
     await roll([8])

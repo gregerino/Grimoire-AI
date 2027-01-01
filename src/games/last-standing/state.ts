@@ -47,6 +47,8 @@ export interface Encounter {
   traps: ThrowableId[]
   distracted: boolean
   brick: number
+  /** The round whose air has been breathed. A round can be told in several replies. */
+  breathed?: number
   /** Attacks on companions, waiting for src/games/last-standing/fellow.ts. */
   others?: { prey: string; enemies: string[]; attack: EnemyAttack }[]
   /** A companion on their feet, who draws the enemies away when the player falls. */

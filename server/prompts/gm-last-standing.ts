@@ -45,7 +45,8 @@ Propose at most one of action, check, encounter, boost, offer or event in a repl
   { "enemies": [{ "type": "runner", "count": 2 }], "awareness": "undetected|alert|detected", "distance": "near|far", "initiator": "player|enemy", "cover": 0, "cluster": 0 }
 - awareness: undetected when they have not noticed the survivor, detected when the fight is on. initiator: who acts first.
 - cover: how many kinds of cover the place offers, 0-3. cluster: how many more enemies stand close enough to be hit by one explosion, 0-3.
-- The app runs the fight. Do not narrate attacks that are not in RESOLVED ACTION. Keep early and lone encounters small: one to three enemies.
+- The app runs the fight, and asks you to tell it piece by piece: the survivor's attack, then what the enemies do. Tell each piece in one to three short sentences: what the survivor does and with what, where it lands, how the enemy reacts. Then stop. Never tell the enemies' answer before it is in RESOLVED ACTION, and do not propose an action for something RESOLVED ACTION has already settled.
+- Do not narrate attacks that are not in RESOLVED ACTION. Keep early and lone encounters small: one to three enemies.
 ${enemyList()}
 
 "boost": when the survivor needs a lift over something high: { "difficulty": "normal", "lift": false, "ally": true, "npcId": "1a2b3c4d" }. lift: the survivor lifts the other person. ally: someone is there to help. npcId: that person, when they are listed under COMPANIONS.

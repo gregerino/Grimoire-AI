@@ -85,6 +85,31 @@ test('a fight is fought with the rules of the book, one story per round', async 
   await shot(page, 'ls-fight-desktop')
 })
 
+test('the narrator reads the attack aloud before the enemies answer', async ({ page }) => {
+  const asked: { text: string; temperature?: number }[] = []
+  await page.route('**/api/tts/stream', (route) => {
+    asked.push(route.request().postDataJSON())
+    return route.fulfill({ contentType: 'audio/mpeg', body: '' })
+  })
+  await page.addInitScript(() => localStorage.setItem('grimoire-speech', JSON.stringify({ state: { enabled: true, autoRead: true, ttsTemperature: 1.4 }, version: 0 })))
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await turn(page, 'I enter.', 'A runner turns.', { encounter: { enemies: [{ type: 'runner', count: 1 }], awareness: 'detected', distance: 'near', initiator: 'player', cover: 1 } })
+  const told = 'The attack is over in a heartbeat.'
+  await reply(told)
+  await page.getByRole('group', { name: 'Konfrontation' }).getByRole('button', { name: /^(Anfall|Närma dig)/ }).first().click()
+  for (let i = 0; i < 8 && (await page.getByText(told).count()) === 0; i++) {
+    const dice = waiting(page).getByRole('button', { name: /^Slå/ }).first()
+    if (await dice.isVisible() && await dice.isEnabled()) await dice.click()
+    await page.waitForTimeout(700)
+  }
+  await expect(page.getByText(told)).toBeVisible()
+  await expect(page.getByText(/^Anfall Runner med/).last()).toBeVisible()
+  await expect.poll(() => asked.map((a) => a.text)).toContain(told)
+  expect(asked.every((a) => a.temperature === undefined)).toBe(true)
+  await shot(page, 'ls-fight-told')
+})
+
 test('a broken answer keeps the roll, and trying again makes no new one', async ({ page }) => {
   await reset(bothGames())
   await page.goto(lsPlay)

@@ -88,16 +88,20 @@ export function useGame(campaignId: string, enabled: boolean, reload: unknown) {
 }
 
 /**
- * Whether the story should continue on its own after a step. In a fight one
- * story covers a whole round, which reads better and uses fewer calls.
+ * Whether the story should continue on its own after a step. In a fight it does
+ * when the player's attack is settled, and again when the enemies have had their
+ * turn. Steps without dice, such as drawing a weapon, are told with the next one.
  */
 export function shouldTell(before: GameView, after: GameView): boolean {
   if (!after.untold || after.pending) return false
   const now = after.survivor.encounter
   if (!now || now.awareness !== 'detected' || after.survivor.dead) return true
+  // The player has to answer an attack first.
   if (now.phase !== 'player') return false
   const then = before.survivor.encounter
-  return !then || then.id !== now.id || then.round !== now.round
+  if (!then || then.id !== now.id || then.round !== now.round) return true
+  // Several shots in one attack are told together.
+  return !now.attack?.left && after.log.some((e) => !e.told && e.outcome)
 }
 
 /** The player's line in the story for what they have just done. */

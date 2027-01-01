@@ -42,13 +42,20 @@ describe('useGame', () => {
 })
 
 describe('when the story continues', () => {
-  it('once per round in a fight, and never while a roll waits', () => {
+  it('after each turn in a fight, and never while a roll waits', () => {
     expect(shouldTell(view(1), view(2, { untold: true }))).toBe(true)
     expect(shouldTell(view(1), view(2, { untold: true, pending: { kind: 'roll' } }))).toBe(false)
     expect(shouldTell(view(1, { survivor: fight(1) }), view(2, { untold: true, survivor: fight(1) }))).toBe(false)
     expect(shouldTell(view(1, { survivor: fight(1) }), view(2, { untold: true, survivor: fight(2) }))).toBe(true)
     expect(shouldTell(view(1, { survivor: fight(1) }), view(2, { untold: true, survivor: fight(2, 'react') }))).toBe(false)
     expect(shouldTell(view(1, { survivor: fight(1) }), view(2, { untold: true, survivor: { ...fight(1), dead: true } }))).toBe(true)
+  })
+  it('when the attack is settled, without waiting for the enemies', () => {
+    const settled = { untold: true, log: [{ title: ['Skada', 'Damage'], told: false, outcome: {} }] }
+    const shots = (left: number) => ({ encounter: { ...fight(1).encounter, attack: { uid: 'g', left, swing: 1 } }, dead: false })
+    expect(shouldTell(view(1, { survivor: fight(1) }), view(2, { ...settled, survivor: shots(0) }))).toBe(true)
+    expect(shouldTell(view(1, { survivor: fight(1) }), view(2, { ...settled, survivor: shots(1) }))).toBe(false)
+    expect(shouldTell(view(1, { survivor: fight(1) }), view(2, { ...settled, survivor: fight(1, 'react') }))).toBe(false)
   })
   it('names what the player did, not every roll behind it', () => {
     const log = [{ title: ['Gammalt', 'Old'], told: true }, { title: ['Skjut', 'Shoot'], told: false }, { title: ['Skada', 'Damage'], told: false, outcome: {} }]

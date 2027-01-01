@@ -341,6 +341,14 @@ describe('optional and house rules are off until chosen', () => {
     expect(s.infection).toBeNull()
     expect(passTurn(s, 1).state.infection).not.toBeNull()
   })
+  it('breathes the spores once per round, however many replies tell it', () => {
+    const tunnel = gmZone(make(), { name: 'Tunnel', loot: 'easy', theme: 'general', dark: false, spores: true, safe: false, attempts: 1 }, [])
+    let s = gmEncounter(tunnel, { enemies: [{ type: 'thug', count: 1 }], awareness: 'detected', distance: 'far', initiator: 'player', cover: 0, cluster: 0 }, []).state
+    for (let i = 0; i < 3; i++) s = passTurn(s, 1).state
+    expect(s.sporeTurns).toBe(1)
+    s.encounter!.round++
+    expect(passTurn(s, 1).state.sporeTurns).toBe(2)
+  })
 })
 
 describe('the tables hold together', () => {

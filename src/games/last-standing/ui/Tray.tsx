@@ -19,11 +19,11 @@ export function Tray(props: PlayProps) {
   const { game, act, leave, tell, busy } = props
   const s = survivorOf(game)
   const { pending } = game
-  const last = game.log[game.log.length - 1]
+  const last = game.log.findLast((e) => e.facts.length > 0)
 
   return (
     <div className="max-h-[45dvh] shrink-0 space-y-3 overflow-y-auto border-t border-navy bg-dark-navy px-4 py-3 text-base md:px-10 empty:hidden">
-      {last && last.facts.length > 0 && game.untold && <Result entry={last} />}
+      {last && game.untold && <Result entry={last} />}
       {s.dead && <p role="status" className="flex items-center gap-2 text-blood-light"><Icon name="warning" />{tr('Överlevaren är död.', 'The survivor is dead.')} <Page page={86} /></p>}
       {pending?.kind === 'roll' && <RollCard key={`${pending.id}:${pending.rerolls ? 'again' : ''}`} {...props} pending={pending} />}
       {pending?.kind === 'action' && (
