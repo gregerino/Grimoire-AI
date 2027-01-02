@@ -55,6 +55,7 @@ import { readLocal, writeLocal } from '@/lib/local'
 import { chapterNumber } from '@/lib/now'
 import { clearMark } from '@/lib/passage'
 import { detectPendingRoll, detectRollTarget, diceDisplay } from '@/lib/narrative'
+import { SPEECH_PROBLEMS } from '@/lib/speech-problem'
 import { cleanForSpeech } from '@/lib/speech-text'
 import { rememberedTheme, themeOf, usePageTheme } from '@/lib/theme'
 import { useAuthStore } from '@/stores/authStore'
@@ -132,7 +133,7 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
 
   // --- Voice and sound ---
   const narratorVoice = useRef<string | null>(null)
-  const { speakPlain, enqueueSentence, stop, pause, resume, resetStopped, speaking, paused } = useSpeech(narratorVoice)
+  const { speakPlain, enqueueSentence, stop, pause, resume, resetStopped, speaking, paused, problem: speechProblem, dismissProblem } = useSpeech(narratorVoice)
   const speechEnabled = useSpeechStore((s) => s.enabled)
   const autoRead = useSpeechStore((s) => s.autoRead)
   const ttsLanguage = useSpeechStore((s) => s.ttsLanguage)
@@ -572,6 +573,15 @@ function Play({ campaignId, userId, canChooseModel }: PlayProps) {
                   <div role="alert" className="flex items-start gap-3 border-t border-blood-light/40 bg-blood/40 px-4 py-2 text-sm text-parchment md:px-10">
                     <span className="flex-1">{play.error}</span>
                     <button onClick={play.dismissError} className="rounded p-0.5 focus-ring" aria-label={tr('Stäng meddelandet', 'Dismiss message')}>
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {speechEnabled && speechProblem && (
+                  <div role="alert" className="flex items-start gap-3 border-t border-gold/40 bg-dark-navy px-4 py-2 text-sm text-parchment md:px-10">
+                    <span className="flex-1">{tr(...SPEECH_PROBLEMS[speechProblem])}</span>
+                    <button onClick={dismissProblem} className="rounded p-0.5 focus-ring" aria-label={tr('Stäng meddelandet', 'Dismiss message')}>
                       <X className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>

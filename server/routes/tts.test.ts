@@ -44,3 +44,20 @@ describe.each(['/stream', '/'])('the narrator at %s', (path) => {
     expect(body).not.toHaveProperty('temperature')
   })
 })
+
+describe('when Inworld does not answer with sound', () => {
+  const answer = (body: unknown, status: number) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })))
+  const ask = (path: string) => real(`http://127.0.0.1:${(server.address() as AddressInfo).port}/tts${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'You wait.' }),
+  })
+  it.each(['/stream', '/'])('says that the credits are used up at %s', async (path) => {
+    answer({ error: { code: 7, message: 'You have no credits remaining.' } }, 402)
+    const res = await ask(path)
+    expect(res.status).toBe(402)
+    expect(await res.json()).toMatchObject({ code: 'voice_credits' })
+  })
+  it('is an error, not silence, when the stream holds no sound', async () => {
+    answer({ error: { code: 13, message: 'internal' } }, 200)
+    expect((await ask('/stream')).status).toBe(500)
+  })
+})

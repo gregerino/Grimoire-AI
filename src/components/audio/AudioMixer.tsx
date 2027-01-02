@@ -5,6 +5,7 @@ import { useAudioStore } from '@/stores/audioStore'
 import { useSpeechStore, type TtsLanguage } from '@/stores/speechStore'
 import { fetchTtsAudio } from '@/lib/api'
 import { useTr } from '@/lib/i18n'
+import { SPEECH_PROBLEMS, speechProblemOf, type SpeechProblem } from '@/lib/speech-problem'
 import type { GameInfo } from '@/games/types'
 
 const NARRATOR_PREVIEW = 'Hello there! I am your narrator for this campaign. Lets go on an adventure together.'
@@ -82,19 +83,22 @@ export function AudioMixer({ narrator }: { narrator: GameInfo['narrator'] }) {
     setTtsVolume,
   } = useSpeechStore()
   const [playing, setPlaying] = useState(false)
+  const [problem, setProblem] = useState<SpeechProblem | null>(null)
 
   const playNarratorPreview = async () => {
     if (playing) return
     setPlaying(true)
+    setProblem(null)
     try {
       const blob = await fetchTtsAudio(NARRATOR_PREVIEW, 'narrator', narrator.voiceId)
       const url = URL.createObjectURL(blob)
       const audio = new Audio(url)
       audio.onended = () => { URL.revokeObjectURL(url); setPlaying(false) }
-      audio.onerror = () => { URL.revokeObjectURL(url); setPlaying(false) }
+      audio.onerror = () => { URL.revokeObjectURL(url); setPlaying(false); setProblem('failed') }
       await audio.play()
-    } catch {
+    } catch (err) {
       setPlaying(false)
+      setProblem(speechProblemOf(err))
     }
   }
 
@@ -257,6 +261,7 @@ export function AudioMixer({ narrator }: { narrator: GameInfo['narrator'] }) {
                   <span>{tr('Lyssna', 'Listen')}</span>
                 </button>
               </div>
+              {problem && <p role="alert" className="text-xs text-parchment">{problem === 'blocked' ? tr('Webbläsaren stoppade ljudet. Tryck på Lyssna igen.', 'The browser stopped the sound. Press Listen again.') : tr(...SPEECH_PROBLEMS[problem])}</p>}
             </div>
           </>
         )}

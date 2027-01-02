@@ -27,3 +27,16 @@ for (const [name, path, label, voiceId] of [
     expect(new Set(asked.map((a) => a.voiceId))).toEqual(new Set([voiceId]))
   })
 }
+
+test('says that the voice is out of credits, and the story goes on', async ({ page }) => {
+  await page.route('**/api/tts/stream', (route) => route.fulfill({ status: 402, json: { error: 'no credits', code: 'voice_credits' } }))
+  await page.addInitScript(() => localStorage.setItem('grimoire-speech', JSON.stringify({ state: { enabled: true, autoRead: true }, version: 0 })))
+  await reset(bothGames())
+  await page.goto(lsPlay)
+  await turn(page, 'I listen.', 'The house is silent.')
+  const notice = page.getByRole('alert').filter({ hasText: 'krediterna hos rösttjänsten är slut' })
+  await expect(notice).toBeVisible()
+  await expect(page.getByText('The house is silent.')).toBeVisible()
+  await notice.getByRole('button', { name: 'Stäng meddelandet' }).click()
+  await expect(notice).toBeHidden()
+})

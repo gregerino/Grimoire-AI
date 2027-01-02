@@ -475,8 +475,7 @@ export async function fetchTtsAudio(text: string, speaker: string, voiceId?: str
     body: JSON.stringify({ text, speaker, ...(voiceId ? { voiceId } : {}) }),
   })
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }))
-    throw new Error(err.error || 'TTS failed')
+    throw new ApiError(res.status, await res.json().catch(() => ({ error: res.statusText })))
   }
   return res.blob()
 }

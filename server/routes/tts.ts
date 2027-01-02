@@ -30,6 +30,26 @@ export function speechRequest(text: string, voiceId: string) {
   }
 }
 
+class SpeechFailed extends Error {
+  /** Set when the account has nothing left to pay with. */
+  noCredits: boolean
+  constructor(status: number, body: unknown) {
+    const { error, message } = (body ?? {}) as { error?: { message?: string }; message?: string }
+    const text = error?.message ?? message ?? `Inworld answered ${status}`
+    super(text)
+    this.noCredits = status === 402 || /no credits/i.test(text)
+  }
+}
+
+function sendFailure(res: Response, err: unknown, what: string) {
+  const message = err instanceof Error ? err.message : `${what} failed`
+  console.error(`${what} error:`, message)
+  // Part of the sound is on its way: end there, so the page does not wait for more.
+  if (res.headersSent) return void res.end()
+  if (err instanceof SpeechFailed && err.noCredits) res.status(402).json({ error: message, code: 'voice_credits' })
+  else res.status(500).json({ error: message })
+}
+
 async function inworldStream(text: string, voiceId: string, res: Response) {
   const response = await fetch(`${INWORLD_BASE}/tts/v1/voice:stream`, {
     method: 'POST',
@@ -41,50 +61,39 @@ async function inworldStream(text: string, voiceId: string, res: Response) {
   })
 
   if (!response.ok || !response.body) {
-    const err = await response.json().catch(() => ({ message: response.statusText }))
-    throw new Error(err.message || err.detail || 'Inworld TTS stream failed')
+    throw new SpeechFailed(response.status, await response.json().catch(() => null))
   }
 
-  res.setHeader('Content-Type', 'audio/mpeg')
-  res.setHeader('Transfer-Encoding', 'chunked')
+  let problem: unknown = null
+  const pass = (line: string) => {
+    if (!line.trim()) return
+    try {
+      const data = JSON.parse(line)
+      if (data.result?.audioContent) {
+        if (!res.headersSent) res.setHeader('Content-Type', 'audio/mpeg')
+        res.write(Buffer.from(data.result.audioContent, 'base64'))
+      } else if (data.error) problem = data
+    } catch {
+      // skip malformed NDJSON lines
+    }
+  }
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
-
   while (true) {
     const { done, value } = await reader.read()
     if (done) break
-
     buffer += decoder.decode(value, { stream: true })
     const lines = buffer.split('\n')
     buffer = lines.pop() || ''
-
-    for (const line of lines) {
-      if (!line.trim()) continue
-      try {
-        const data = JSON.parse(line)
-        if (data.result?.audioContent) {
-          const chunk = Buffer.from(data.result.audioContent, 'base64')
-          res.write(chunk)
-        }
-      } catch {
-        // skip malformed NDJSON lines
-      }
-    }
+    lines.forEach(pass)
   }
+  pass(buffer)
 
-  if (buffer.trim()) {
-    try {
-      const data = JSON.parse(buffer)
-      if (data.result?.audioContent) {
-        res.write(Buffer.from(data.result.audioContent, 'base64'))
-      }
-    } catch {
-      // skip
-    }
-  }
-
+  // Without sound nothing has been sent yet, so the page can be told.
+  if (!res.headersSent) throw new SpeechFailed(response.status, problem)
+  if (problem) console.error('TTS stream ended early:', new SpeechFailed(response.status, problem).message)
   res.end()
 }
 
@@ -102,8 +111,7 @@ async function inworldSynth(text: string, voiceId: string, res: Response) {
   )
 
   if (!response.ok) {
-    const err = await response.json().catch(() => ({ message: response.statusText }))
-    throw new Error(err.message || err.detail || 'Inworld TTS failed')
+    throw new SpeechFailed(response.status, await response.json().catch(() => null))
   }
 
   const data = await response.json() as { audioContent: string }
@@ -163,11 +171,7 @@ ttsRoutes.post('/stream', async (req: Request, res: Response) => {
     const voiceId = resolveVoiceId(speaker, overrideVoiceId)
     await inworldStream(text, voiceId, res)
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'TTS stream failed'
-    console.error('TTS stream error:', message)
-    if (!res.headersSent) {
-      res.status(500).json({ error: message })
-    }
+    sendFailure(res, err, 'TTS stream')
   }
 })
 
@@ -186,10 +190,6 @@ ttsRoutes.post('/', async (req: Request, res: Response) => {
     const voiceId = resolveVoiceId(speaker, overrideVoiceId)
     await inworldSynth(text, voiceId, res)
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'TTS failed'
-    console.error('TTS error:', message)
-    if (!res.headersSent) {
-      res.status(500).json({ error: message })
-    }
+    sendFailure(res, err, 'TTS')
   }
 })
